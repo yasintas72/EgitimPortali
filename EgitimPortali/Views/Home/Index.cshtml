@@ -1,0 +1,200 @@
+﻿@using EgitimPortali.Models
+@model List<Course>
+@{
+    ViewData["Title"] = "Ana Sayfa";
+    Layout = "~/Views/Shared/_PublicLayout.cshtml";
+
+    var categories = ViewBag.Categories as List<Category> ?? new List<Category>();
+    int? selectedCategoryId = ViewBag.SelectedCategoryId;
+    string selectedLevel = ViewBag.SelectedLevel ?? "";
+    string search = ViewBag.Search ?? "";
+}
+
+<!-- Hero Bölümü -->
+<section class="hero-section py-5">
+    <div class="container py-3">
+        <div class="row align-items-center g-4">
+            <div class="col-lg-8">
+                <span class="badge bg-info bg-opacity-10 text-info border border-info border-opacity-25 px-3 py-2 mb-3">
+                    <i class="bi bi-stars me-1"></i> Güncel Yazılım & Teknoloji Eğitimleri
+                </span>
+                <h1 class="display-5 fw-bold text-light mb-3">
+                    Kendini Geliştir, <span class="text-info">Yeni Beceriler</span> Kazan.
+                </h1>
+                <p class="lead text-secondary mb-4">
+                    Alanında uzman eğitmenlerin hazırladığı kursları incele, ücretsiz önizleme derslerini hemen izle ve öğrenme yolculuğuna başla.
+                </p>
+
+                <!-- Arama ve Seviye Filtresi -->
+                <form method="get" asp-controller="Home" asp-action="Index" class="row g-2">
+                    @if (selectedCategoryId.HasValue)
+                    {
+                        <input type="hidden" name="categoryId" value="@selectedCategoryId" />
+                    }
+                    <div class="col-md-6">
+                        <div class="input-group">
+                            <span class="input-group-text bg-dark border-secondary text-secondary">
+                                <i class="bi bi-search"></i>
+                            </span>
+                            <input type="text" name="search" value="@search"
+                                   class="form-control bg-dark border-secondary text-light"
+                                   placeholder="Kurs adı veya eğitmen ara..." />
+                        </div>
+                    </div>
+                    <div class="col-md-3">
+                        <select name="level" class="form-select bg-dark border-secondary text-light">
+                            <option value="">Tüm Seviyeler</option>
+                            <option value="Başlangıç" selected="@(selectedLevel == "Başlangıç")">Başlangıç</option>
+                            <option value="Orta" selected="@(selectedLevel == "Orta")">Orta</option>
+                            <option value="İleri" selected="@(selectedLevel == "İleri")">İleri</option>
+                        </select>
+                    </div>
+                    <div class="col-md-3 d-grid">
+                        <button type="submit" class="btn btn-info text-dark fw-semibold">
+                            <i class="bi bi-funnel me-1"></i> Kursları Filtrele
+                        </button>
+                    </div>
+                </form>
+            </div>
+
+            <div class="col-lg-4">
+                <div class="card-surface p-4">
+                    <h6 class="text-secondary text-uppercase small fw-semibold mb-3">Platform Özeti</h6>
+                    <div class="d-flex align-items-center justify-content-between py-2 border-bottom border-secondary border-opacity-25">
+                        <span class="text-secondary"><i class="bi bi-journal-bookmark text-info me-2"></i>Yayındaki Kurs</span>
+                        <span class="fs-5 fw-bold text-light">@ViewBag.TotalPublishedCourses</span>
+                    </div>
+                    <div class="d-flex align-items-center justify-content-between py-2 border-bottom border-secondary border-opacity-25">
+                        <span class="text-secondary"><i class="bi bi-play-btn text-info me-2"></i>Toplam Ders</span>
+                        <span class="fs-5 fw-bold text-light">@ViewBag.TotalLessons</span>
+                    </div>
+                    <div class="d-flex align-items-center justify-content-between pt-2">
+                        <span class="text-secondary"><i class="bi bi-tags text-info me-2"></i>Aktif Kategori</span>
+                        <span class="fs-5 fw-bold text-light">@ViewBag.TotalCategories</span>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</section>
+
+<!-- Kategori Filtreleri ve Kurs Listesi -->
+<section class="py-5">
+    <div class="container">
+        <!-- Kategori Hapları -->
+        <div class="d-flex flex-wrap align-items-center gap-2 mb-4">
+            <a asp-controller="Home" asp-action="Index"
+               class="cat-pill @(!selectedCategoryId.HasValue ? "active" : "")">
+                Tümü
+            </a>
+            @foreach (var cat in categories)
+            {
+                <a asp-controller="Home" asp-action="Index"
+                   asp-route-categoryId="@cat.Id"
+                   asp-route-search="@search"
+                   asp-route-level="@selectedLevel"
+                   class="cat-pill @(selectedCategoryId == cat.Id ? "active" : "")">
+                    @cat.Name
+                </a>
+            }
+
+            @if (selectedCategoryId.HasValue || !string.IsNullOrWhiteSpace(search) || !string.IsNullOrWhiteSpace(selectedLevel))
+            {
+                <a asp-controller="Home" asp-action="Index" class="btn btn-link btn-sm text-secondary text-decoration-none ms-auto">
+                    <i class="bi bi-x-circle me-1"></i>Filtreleri Temizle
+                </a>
+            }
+        </div>
+
+        <!-- Başlık -->
+        <div class="d-flex justify-content-between align-items-center mb-4">
+            <h4 class="fw-bold mb-0">
+                Öne Çıkan Kurslar
+                <span class="badge bg-secondary bg-opacity-25 text-light fs-6 ms-2">@Model.Count</span>
+            </h4>
+        </div>
+
+        @if (!Model.Any())
+        {
+            <div class="card-surface p-5 text-center">
+                <i class="bi bi-search fs-1 text-secondary d-block mb-3"></i>
+                <h5 class="text-light">Aradığınız kriterlere uygun yayında kurs bulunamadı.</h5>
+                <p class="text-secondary small mb-3">Farklı bir kategori veya anahtar kelime deneyebilirsiniz.</p>
+                <a asp-controller="Home" asp-action="Index" class="btn btn-outline-info btn-sm">
+                    Tüm Kursları Göster
+                </a>
+            </div>
+        }
+        else
+        {
+            <div class="row row-cols-1 row-cols-md-2 row-cols-lg-3 g-4">
+                @foreach (var course in Model)
+                {
+                    var lessonCount = course.Lessons?.Count ?? 0;
+                    var totalMinutes = course.Lessons?.Sum(l => l.DurationMinutes) ?? 0;
+                    var levelText = string.IsNullOrWhiteSpace(course.Level) ? "Başlangıç" : course.Level;
+                    var levelBadge = levelText switch
+                    {
+                        "İleri" => "bg-danger bg-opacity-10 text-danger border-danger",
+                        "Orta" => "bg-warning bg-opacity-10 text-warning border-warning",
+                        _ => "bg-success bg-opacity-10 text-success border-success"
+                    };
+
+                    <div class="col">
+                        <div class="course-card h-100 d-flex flex-column">
+                            @if (!string.IsNullOrWhiteSpace(course.ImageUrl))
+                            {
+                                <img src="@course.ImageUrl" alt="@course.Title" class="course-thumb" />
+                            }
+                            else
+                            {
+                                <div class="course-thumb-placeholder">
+                                    <i class="bi bi-journal-code display-4 opacity-50"></i>
+                                </div>
+                            }
+
+                            <div class="p-4 d-flex flex-column flex-grow-1">
+                                <div class="d-flex justify-content-between align-items-center gap-2 mb-2">
+                                    <span class="badge bg-info bg-opacity-10 text-info border border-info border-opacity-25">
+                                        @(course.Category?.Name ?? "Genel")
+                                    </span>
+                                    <span class="badge border border-opacity-25 @levelBadge">
+                                        @levelText
+                                    </span>
+                                </div>
+
+                                <h5 class="fw-bold text-light mb-2">@course.Title</h5>
+
+                                <p class="text-secondary small mb-3 flex-grow-1">
+                                    @if (!string.IsNullOrWhiteSpace(course.Description))
+                                    {
+                                        @(course.Description.Length > 105 ? course.Description.Substring(0, 105) + "..." : course.Description)
+                                    }
+                                    else
+                                    {
+                                        <span>Bu kurs için açıklama hazırlanıyor.</span>
+                                    }
+                                </p>
+
+                                <div class="d-flex align-items-center justify-content-between text-secondary small mb-3 pt-2 border-top border-secondary border-opacity-25">
+                                    <span><i class="bi bi-person-video3 text-info me-1"></i>@course.InstructorName</span>
+                                    <span><i class="bi bi-play-circle text-info me-1"></i>@lessonCount Ders (@totalMinutes dk)</span>
+                                </div>
+
+                                <div class="d-flex align-items-center justify-content-between mt-auto">
+                                    <span class="fs-5 fw-bold @(course.Price == 0 ? "text-success" : "text-light")">
+                                        @(course.Price == 0 ? "Ücretsiz" : $"{course.Price:N2} ₺")
+                                    </span>
+                                    <a asp-controller="Home" asp-action="CourseDetail" asp-route-id="@course.Id"
+                                       class="btn btn-info text-dark fw-semibold btn-sm px-3">
+                                        Kursu İncele <i class="bi bi-arrow-right ms-1"></i>
+                                    </a>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                }
+            </div>
+        }
+    </div>
+</section>

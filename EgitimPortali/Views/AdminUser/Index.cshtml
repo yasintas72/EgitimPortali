@@ -1,0 +1,247 @@
+﻿@model List<EgitimPortali.Models.AppUser>
+@{
+    ViewData["Title"] = "Kullanıcı Yönetimi";
+    Layout = "~/Views/Shared/_AdminLayout.cshtml";
+    int currentUserId = ViewBag.CurrentUserId != null ? (int)ViewBag.CurrentUserId : 0;
+}
+
+<div class="card card-dark p-4">
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4">
+        <div>
+            <h5 class="mb-1 fw-semibold">
+                Kullanıcılar ve Roller
+                <span class="badge bg-info bg-opacity-10 text-info border border-info border-opacity-25 ms-2" id="userCountBadge">@Model.Count</span>
+            </h5>
+            <small class="text-secondary">Yönetici, eğitmen ve öğrenci hesaplarını AJAX ile ekleyin, düzenleyin veya yönetin.</small>
+        </div>
+        <button type="button" class="btn btn-info text-dark fw-semibold btn-sm" onclick="openCreateUserModal()">
+            <i class="bi bi-person-plus me-1"></i> Yeni Kullanıcı Ekle
+        </button>
+    </div>
+
+    <div class="table-responsive">
+        <table class="table table-dark-custom align-middle mb-0">
+            <thead>
+                <tr class="text-secondary small">
+                    <th style="width: 70px;">#</th>
+                    <th>Ad Soyad</th>
+                    <th>E-posta Adresi</th>
+                    <th style="width: 150px;">Rol</th>
+                    <th style="width: 160px;" class="text-end">İşlemler</th>
+                </tr>
+            </thead>
+            <tbody id="userTableBody">
+                @foreach (var item in Model)
+                {
+                    var isMe = item.Id == currentUserId;
+                    var roleBadge = item.Role switch
+                    {
+                        "Admin" => "bg-danger bg-opacity-10 text-danger border-danger",
+                        "Eğitmen" => "bg-warning bg-opacity-10 text-warning border-warning",
+                        _ => "bg-info bg-opacity-10 text-info border-info"
+                    };
+
+                    <tr id="user-row-@item.Id" data-role="@item.Role">
+                        <td class="text-secondary">@item.Id</td>
+                        <td class="fw-semibold">
+                            <span class="user-fullname">@item.FullName</span>
+                            @if (isMe)
+                            {
+                                <span class="badge bg-secondary ms-1 small">Siz</span>
+                            }
+                        </td>
+                        <td class="text-secondary user-email">@item.Email</td>
+                        <td class="user-role-cell">
+                            <span class="badge border border-opacity-25 @roleBadge">@item.Role</span>
+                        </td>
+                        <td class="text-end text-nowrap">
+                            <button type="button" class="btn btn-outline-info btn-sm me-1" onclick="openEditUserModal(@item.Id)" title="Düzenle">
+                                <i class="bi bi-pencil"></i>
+                            </button>
+                            @if (isMe)
+                            {
+                                <button type="button" class="btn btn-outline-secondary btn-sm" disabled title="Kendi hesabınızı silemezsiniz">
+                                    <i class="bi bi-shield-lock"></i>
+                                </button>
+                            }
+                            else
+                            {
+                                <button type="button" class="btn btn-outline-danger btn-sm" onclick="deleteUserAjax(@item.Id)" title="Sil">
+                                    <i class="bi bi-trash"></i>
+                                </button>
+                            }
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<!-- Kullanıcı Ekle / Düzenle Modal -->
+<div class="modal fade" id="userModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content bg-dark border-secondary">
+            <div class="modal-header border-secondary">
+                <h5 class="modal-title fw-semibold" id="userModalTitle">Yeni Kullanıcı Ekle</h5>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <input type="hidden" id="userId" value="0" />
+                <div class="mb-3">
+                    <label class="form-label small text-secondary">Ad Soyad</label>
+                    <input type="text" id="userFullName" class="form-control bg-dark border-secondary text-light" placeholder="Örn: Ahmet Yılmaz" />
+                </div>
+                <div class="mb-3">
+                    <label class="form-label small text-secondary">E-posta Adresi</label>
+                    <input type="email" id="userEmail" class="form-control bg-dark border-secondary text-light" placeholder="ornek@egitimportali.com" />
+                </div>
+                <div class="mb-3">
+                    <label class="form-label small text-secondary">Rol</label>
+                    <select id="userRole" class="form-select bg-dark border-secondary text-light">
+                        <option value="Admin">Admin (Yönetici)</option>
+                        <option value="Eğitmen">Eğitmen</option>
+                        <option value="Öğrenci">Öğrenci</option>
+                    </select>
+                </div>
+                <div class="mb-2">
+                    <label class="form-label small text-secondary" id="userPasswordLabel">Şifre (En az 6 karakter)</label>
+                    <input type="password" id="userPassword" class="form-control bg-dark border-secondary text-light" placeholder="••••••" />
+                </div>
+            </div>
+            <div class="modal-footer border-secondary">
+                <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-dismiss="modal">İptal</button>
+                <button type="button" class="btn btn-info text-dark fw-semibold btn-sm" onclick="saveUserAjax()">
+                    <i class="bi bi-check-lg me-1"></i> Kaydet
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <script>
+        const currentUserId = @currentUserId;
+        const userModal = new bootstrap.Modal(document.getElementById('userModal'));
+
+        function escapeHtml(text) {
+            return $('<div>').text(text || '').html();
+        }
+
+        function getRoleBadgeHtml(role) {
+            let cls = 'bg-info bg-opacity-10 text-info border-info';
+            if (role === 'Admin') cls = 'bg-danger bg-opacity-10 text-danger border-danger';
+            else if (role === 'Eğitmen') cls = 'bg-warning bg-opacity-10 text-warning border-warning';
+            return `<span class="badge border border-opacity-25 ${cls}">${escapeHtml(role)}</span>`;
+        }
+
+        function openCreateUserModal() {
+            $('#userId').val(0);
+            $('#userFullName').val('');
+            $('#userEmail').val('');
+            $('#userRole').val('Eğitmen').prop('disabled', false);
+            $('#userPassword').val('');
+            $('#userPasswordLabel').text('Şifre (En az 6 karakter)');
+            $('#userModalTitle').text('Yeni Kullanıcı Ekle');
+            userModal.show();
+        }
+
+        function openEditUserModal(id) {
+            const row = $('#user-row-' + id);
+            $('#userId').val(id);
+            $('#userFullName').val(row.find('.user-fullname').text().trim());
+            $('#userEmail').val(row.find('.user-email').text().trim());
+            $('#userRole').val(row.attr('data-role')).prop('disabled', id === currentUserId);
+            $('#userPassword').val('');
+            $('#userPasswordLabel').text('Yeni Şifre (Değiştirmek istemiyorsanız boş bırakın)');
+            $('#userModalTitle').text('Kullanıcı Düzenle');
+            userModal.show();
+        }
+
+        function saveUserAjax() {
+            const id = parseInt($('#userId').val());
+            const fullName = $('#userFullName').val().trim();
+            const email = $('#userEmail').val().trim();
+            const role = $('#userRole').val();
+            const password = $('#userPassword').val().trim();
+
+            if (!fullName || !email) {
+                showToast('Ad Soyad ve E-posta zorunludur.', 'warning');
+                return;
+            }
+            if (id === 0 && password.length < 6) {
+                showToast('Şifre en az 6 karakter olmalıdır.', 'warning');
+                return;
+            }
+
+            const url = id === 0 ? '/AdminUser/CreateAjax' : '/AdminUser/UpdateAjax';
+            const payload = id === 0
+                ? { fullName, email, password, role }
+                : { id, fullName, email, password, role };
+
+            $.ajax({
+                url: url,
+                type: 'POST',
+                data: payload,
+                success: function (res) {
+                    if (!res.success) {
+                        showToast(res.message || 'İşlem başarısız.', 'error');
+                        return;
+                    }
+
+                    const u = res.data;
+                    if (id === 0) {
+                        const newRow = `
+                                    <tr id="user-row-${u.id}" data-role="${escapeHtml(u.role)}">
+                                        <td class="text-secondary">${u.id}</td>
+                                        <td class="fw-semibold"><span class="user-fullname">${escapeHtml(u.fullName)}</span></td>
+                                        <td class="text-secondary user-email">${escapeHtml(u.email)}</td>
+                                        <td class="user-role-cell">${getRoleBadgeHtml(u.role)}</td>
+                                        <td class="text-end text-nowrap">
+                                            <button type="button" class="btn btn-outline-info btn-sm me-1" onclick="openEditUserModal(${u.id})" title="Düzenle">
+                                                <i class="bi bi-pencil"></i>
+                                            </button>
+                                            <button type="button" class="btn btn-outline-danger btn-sm" onclick="deleteUserAjax(${u.id})" title="Sil">
+                                                <i class="bi bi-trash"></i>
+                                            </button>
+                                        </td>
+                                    </tr>`;
+                        $('#userTableBody').append(newRow);
+                        $('#userCountBadge').text($('#userTableBody tr').length);
+                        showToast('Kullanıcı AJAX ile eklendi.');
+                    } else {
+                        const row = $('#user-row-' + u.id);
+                        row.attr('data-role', u.role);
+                        row.find('.user-fullname').text(u.fullName);
+                        row.find('.user-email').text(u.email);
+                        row.find('.user-role-cell').html(getRoleBadgeHtml(u.role));
+                        showToast('Kullanıcı bilgileri güncellendi.');
+                    }
+
+                    userModal.hide();
+                }
+            });
+        }
+
+        function deleteUserAjax(id) {
+            confirmDelete('Bu kullanıcı hesabını silmek istediğinize emin misiniz?', function () {
+                $.ajax({
+                    url: '/AdminUser/DeleteAjax',
+                    type: 'POST',
+                    data: { id: id },
+                    success: function (res) {
+                        if (!res.success) {
+                            showToast(res.message || 'Silinemedi.', 'error');
+                            return;
+                        }
+                        $('#user-row-' + id).fadeOut(200, function () {
+                            $(this).remove();
+                            $('#userCountBadge').text($('#userTableBody tr').length);
+                        });
+                        showToast('Kullanıcı AJAX ile silindi.', 'warning');
+                    }
+                });
+            });
+        }
+    </script>
+}

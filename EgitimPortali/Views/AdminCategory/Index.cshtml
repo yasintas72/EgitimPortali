@@ -1,0 +1,205 @@
+﻿@model List<EgitimPortali.Models.Category>
+@{
+    ViewData["Title"] = "Kategori Yönetimi";
+    Layout = "~/Views/Shared/_AdminLayout.cshtml";
+}
+
+<div class="card card-dark p-4">
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <div>
+            <h5 class="mb-1 fw-semibold">Kategoriler</h5>
+            <small class="text-secondary">Tüm ekleme, düzenleme, durum ve silme işlemleri AJAX ile anlık çalışır.</small>
+        </div>
+        <button type="button" class="btn btn-info text-dark fw-semibold btn-sm" onclick="openCreateModal()">
+            <i class="bi bi-plus-lg me-1"></i> Yeni Kategori Ekle
+        </button>
+    </div>
+
+    <div class="table-responsive">
+        <table class="table table-dark-custom align-middle mb-0" id="categoryTable">
+            <thead>
+                <tr class="text-secondary small">
+                    <th style="width: 70px;">#</th>
+                    <th>Kategori Adı</th>
+                    <th>Açıklama</th>
+                    <th style="width: 130px;">Durum</th>
+                    <th style="width: 160px;" class="text-end">İşlemler</th>
+                </tr>
+            </thead>
+            <tbody id="categoryTableBody">
+                @foreach (var item in Model)
+                {
+                    <tr id="row-@item.Id">
+                        <td class="text-secondary">@item.Id</td>
+                        <td class="fw-semibold cat-name">@item.Name</td>
+                        <td class="text-secondary cat-desc">@item.Description</td>
+                        <td>
+                            <button type="button"
+                                    class="btn btn-sm status-btn @(item.IsActive ? "btn-success" : "btn-secondary")"
+                                    onclick="toggleStatus(@item.Id, this)">
+                                @(item.IsActive ? "Aktif" : "Pasif")
+                            </button>
+                        </td>
+                        <td class="text-end">
+                            <button type="button" class="btn btn-outline-info btn-sm me-1" onclick="openEditModal(@item.Id)">
+                                <i class="bi bi-pencil"></i>
+                            </button>
+                            <button type="button" class="btn btn-outline-danger btn-sm" onclick="deleteCategory(@item.Id)">
+                                <i class="bi bi-trash"></i>
+                            </button>
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<!-- Ekle / Düzenle Modal -->
+<div class="modal fade" id="categoryModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content bg-dark border-secondary">
+            <div class="modal-header border-secondary">
+                <h5 class="modal-title fw-semibold" id="modalTitle">Yeni Kategori Ekle</h5>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <input type="hidden" id="catId" value="0" />
+                <div class="mb-3">
+                    <label class="form-label small text-secondary">Kategori Adı</label>
+                    <input type="text" id="catName" class="form-control bg-dark border-secondary text-light" placeholder="Örn: Oyun Geliştirme" />
+                </div>
+                <div class="mb-2">
+                    <label class="form-label small text-secondary">Açıklama</label>
+                    <textarea id="catDesc" rows="3" class="form-control bg-dark border-secondary text-light" placeholder="Kısa kategori açıklaması..."></textarea>
+                </div>
+            </div>
+            <div class="modal-footer border-secondary">
+                <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-dismiss="modal">İptal</button>
+                <button type="button" class="btn btn-info text-dark fw-semibold btn-sm" onclick="saveCategory()">
+                    <i class="bi bi-check-lg me-1"></i> Kaydet
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <script>
+        const modalEl = document.getElementById('categoryModal');
+        const categoryModal = new bootstrap.Modal(modalEl);
+
+        function escapeHtml(text) {
+            return $('<div>').text(text || '').html();
+        }
+
+        function openCreateModal() {
+            $('#catId').val(0);
+            $('#catName').val('');
+            $('#catDesc').val('');
+            $('#modalTitle').text('Yeni Kategori Ekle');
+            categoryModal.show();
+        }
+
+        function openEditModal(id) {
+            const row = $('#row-' + id);
+            $('#catId').val(id);
+            $('#catName').val(row.find('.cat-name').text().trim());
+            $('#catDesc').val(row.find('.cat-desc').text().trim());
+            $('#modalTitle').text('Kategori Düzenle');
+            categoryModal.show();
+        }
+
+        function saveCategory() {
+            const id = parseInt($('#catId').val());
+            const name = $('#catName').val().trim();
+            const description = $('#catDesc').val().trim();
+
+            if (!name) {
+                showToast('Lütfen kategori adını girin.', 'warning');
+                return;
+            }
+
+            const url = id === 0 ? '/AdminCategory/CreateAjax' : '/AdminCategory/UpdateAjax';
+            const payload = id === 0 ? { name, description } : { id, name, description };
+
+            $.ajax({
+                url: url,
+                type: 'POST',
+                data: payload,
+                success: function (res) {
+                    if (!res.success) {
+                        showToast(res.message || 'Bir hata oluştu.', 'error');
+                        return;
+                    }
+
+                    const c = res.data;
+                    if (id === 0) {
+                        const newRow = `
+                                    <tr id="row-${c.id}">
+                                        <td class="text-secondary">${c.id}</td>
+                                        <td class="fw-semibold cat-name">${escapeHtml(c.name)}</td>
+                                        <td class="text-secondary cat-desc">${escapeHtml(c.description)}</td>
+                                        <td>
+                                            <button type="button" class="btn btn-sm status-btn btn-success" onclick="toggleStatus(${c.id}, this)">Aktif</button>
+                                        </td>
+                                        <td class="text-end">
+                                            <button type="button" class="btn btn-outline-info btn-sm me-1" onclick="openEditModal(${c.id})">
+                                                <i class="bi bi-pencil"></i>
+                                            </button>
+                                            <button type="button" class="btn btn-outline-danger btn-sm" onclick="deleteCategory(${c.id})">
+                                                <i class="bi bi-trash"></i>
+                                            </button>
+                                        </td>
+                                    </tr>`;
+                        $('#categoryTableBody').append(newRow);
+                        showToast('Kategori AJAX ile eklendi.');
+                    } else {
+                        const row = $('#row-' + c.id);
+                        row.find('.cat-name').text(c.name);
+                        row.find('.cat-desc').text(c.description);
+                        showToast('Kategori AJAX ile güncellendi.');
+                    }
+
+                    categoryModal.hide();
+                },
+                error: function () {
+                    showToast('Sunucu ile iletişim kurulurken hata oluştu.', 'error');
+                }
+            });
+        }
+
+        function toggleStatus(id, btn) {
+            $.ajax({
+                url: '/AdminCategory/ToggleStatusAjax',
+                type: 'POST',
+                data: { id: id },
+                success: function (res) {
+                    if (res.success) {
+                        if (res.isActive) {
+                            $(btn).removeClass('btn-secondary').addClass('btn-success').text('Aktif');
+                        } else {
+                            $(btn).removeClass('btn-success').addClass('btn-secondary').text('Pasif');
+                        }
+                    }
+                }
+            });
+        }
+
+        function deleteCategory(id) {
+            confirmDelete('Bu kategoriyi silmek istediğinize emin misiniz?', function () {
+                $.ajax({
+                    url: '/AdminCategory/DeleteAjax',
+                    type: 'POST',
+                    data: { id: id },
+                    success: function (res) {
+                        if (res.success) {
+                            $('#row-' + id).fadeOut(250, function () { $(this).remove(); });
+                            showToast('Kategori AJAX ile silindi.', 'warning');
+                        }
+                    }
+                });
+            });
+        }
+    </script>
+}

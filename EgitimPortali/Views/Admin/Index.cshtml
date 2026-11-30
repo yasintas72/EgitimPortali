@@ -1,0 +1,305 @@
+﻿@model EgitimPortali.ViewModels.DashboardViewModel
+@using System.Text.Json
+@{
+    ViewData["Title"] = "Kontrol Paneli";
+    Layout = "~/Views/Shared/_AdminLayout.cshtml";
+
+    var hours = Model.TotalDurationMinutes / 60;
+    var mins = Model.TotalDurationMinutes % 60;
+    var durationText = hours > 0 ? $"{hours} sa {mins} dk" : $"{mins} dk";
+}
+
+<!-- İstatistik Kartları -->
+<div class="row g-3 mb-4">
+    <div class="col-xl col-md-4 col-sm-6">
+        <div class="card card-dark p-3 h-100">
+            <div class="d-flex justify-content-between align-items-center">
+                <div>
+                    <div class="text-secondary small">Toplam Kategori</div>
+                    <h2 class="fw-bold mb-0 mt-1">@Model.TotalCategories</h2>
+                </div>
+                <i class="bi bi-tags fs-1 text-info opacity-75"></i>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-xl col-md-4 col-sm-6">
+        <div class="card card-dark p-3 h-100">
+            <div class="d-flex justify-content-between align-items-center">
+                <div>
+                    <div class="text-secondary small">Toplam Kurs</div>
+                    <h2 class="fw-bold mb-0 mt-1">@Model.TotalCourses</h2>
+                </div>
+                <i class="bi bi-journal-bookmark fs-1 text-primary opacity-75"></i>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-xl col-md-4 col-sm-6">
+        <div class="card card-dark p-3 h-100">
+            <div class="d-flex justify-content-between align-items-center">
+                <div>
+                    <div class="text-secondary small">Yayındaki Kurs</div>
+                    <h2 class="fw-bold mb-0 mt-1">@Model.PublishedCourses</h2>
+                </div>
+                <i class="bi bi-broadcast fs-1 text-success opacity-75"></i>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-xl col-md-6 col-sm-6">
+        <div class="card card-dark p-3 h-100">
+            <div class="d-flex justify-content-between align-items-center">
+                <div>
+                    <div class="text-secondary small">Toplam Ders</div>
+                    <h2 class="fw-bold mb-0 mt-1">@Model.TotalLessons</h2>
+                </div>
+                <i class="bi bi-play-btn fs-1 text-warning opacity-75"></i>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-xl col-md-6 col-sm-12">
+        <div class="card card-dark p-3 h-100">
+            <div class="d-flex justify-content-between align-items-center">
+                <div>
+                    <div class="text-secondary small">Eğitim Süresi</div>
+                    <h3 class="fw-bold mb-0 mt-1">@durationText</h3>
+                </div>
+                <i class="bi bi-clock-history fs-1 text-danger opacity-75"></i>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Chart.js Canlı Grafikler -->
+<div class="row g-4 mb-4">
+    <div class="col-lg-5">
+        <div class="card card-dark p-4 h-100">
+            <div class="d-flex justify-content-between align-items-center mb-3">
+                <h6 class="mb-0 fw-semibold">
+                    <i class="bi bi-pie-chart text-info me-2"></i>Kategorilere Göre Kurs Dağılımı
+                </h6>
+            </div>
+            <div style="position: relative; height: 260px;">
+                <canvas id="categoryChart"></canvas>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-lg-7">
+        <div class="card card-dark p-4 h-100">
+            <div class="d-flex justify-content-between align-items-center mb-3">
+                <h6 class="mb-0 fw-semibold">
+                    <i class="bi bi-bar-chart text-info me-2"></i>Kurslara Göre Ders Sayıları
+                </h6>
+            </div>
+            <div style="position: relative; height: 260px;">
+                <canvas id="courseLessonChart"></canvas>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Son Eklenen Kurslar -->
+<div class="card card-dark p-4">
+    <div class="d-flex justify-content-between align-items-center mb-3">
+        <h5 class="mb-0 fw-semibold">Son Eklenen Kurslar</h5>
+        <a asp-controller="AdminCourse" asp-action="Create" class="btn btn-info btn-sm text-dark fw-semibold">
+            <i class="bi bi-plus-lg me-1"></i> Yeni Kurs Ekle
+        </a>
+    </div>
+
+    @if (!Model.RecentCourses.Any())
+    {
+        <div class="text-center py-5 text-secondary">
+            <i class="bi bi-inbox fs-1 d-block mb-2"></i>
+            Henüz kurs eklenmedi.
+        </div>
+    }
+    else
+    {
+        <div class="table-responsive">
+            <table class="table table-dark-custom align-middle mb-0">
+                <thead>
+                    <tr class="text-secondary small">
+                        <th>Kurs Adı</th>
+                        <th>Kategori</th>
+                        <th>Seviye</th>
+                        <th>Eğitmen</th>
+                        <th>Ders</th>
+                        <th>Fiyat</th>
+                        <th>Durum</th>
+                        <th class="text-end">İşlem</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var item in Model.RecentCourses)
+                    {
+                        <tr>
+                            <td class="fw-semibold">@item.Title</td>
+                            <td>
+                                <span class="badge bg-info bg-opacity-10 text-info border border-info border-opacity-25">
+                                    @(item.Category?.Name ?? "-")
+                                </span>
+                            </td>
+                            <td>@(string.IsNullOrWhiteSpace(item.Level) ? "Başlangıç" : item.Level)</td>
+                            <td>@item.InstructorName</td>
+                            <td>@item.Lessons.Count ders</td>
+                            <td>@(item.Price == 0 ? "Ücretsiz" : item.Price.ToString("C0"))</td>
+                            <td>
+                                @if (item.IsPublished)
+                                {
+                                    <span class="badge bg-success">Yayında</span>
+                                }
+                                else
+                                {
+                                    <span class="badge bg-secondary">Taslak</span>
+                                }
+                            </td>
+                            <td class="text-end">
+                                <a asp-controller="AdminCourse" asp-action="Details" asp-route-id="@item.Id"
+                                   class="btn btn-outline-warning btn-sm">
+                                    <i class="bi bi-list-ul me-1"></i>Müfredat
+                                </a>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+</div>
+
+<!-- Son Sistem Hareketleri -->
+<div class="card card-dark p-4 mt-4">
+    <div class="d-flex justify-content-between align-items-center mb-3">
+        <h5 class="mb-0 fw-semibold">
+            <i class="bi bi-clock-history text-info me-2"></i>Son Sistem Hareketleri
+        </h5>
+        <a asp-controller="AdminLog" asp-action="Index" class="btn btn-outline-info btn-sm">
+            Tüm Geçmişi Gör <i class="bi bi-arrow-right ms-1"></i>
+        </a>
+    </div>
+
+    @if (!Model.RecentLogs.Any())
+    {
+        <div class="text-center py-4 text-secondary small">
+            Henüz kayıtlı sistem hareketi bulunmuyor.
+        </div>
+    }
+    else
+    {
+        <div class="table-responsive">
+            <table class="table table-dark-custom align-middle mb-0">
+                <thead>
+                    <tr class="text-secondary small">
+                        <th style="width: 165px;">Tarih / Saat</th>
+                        <th style="width: 150px;">Kullanıcı</th>
+                        <th style="width: 110px;">Modül</th>
+                        <th style="width: 110px;">İşlem</th>
+                        <th>Açıklama</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var log in Model.RecentLogs)
+                    {
+                        var actionBadge = log.ActionType switch
+                        {
+                            "Ekleme" => "bg-success bg-opacity-10 text-success border-success",
+                            "Güncelleme" => "bg-info bg-opacity-10 text-info border-info",
+                            "Silme" => "bg-danger bg-opacity-10 text-danger border-danger",
+                            "Kayıt" => "bg-warning bg-opacity-10 text-warning border-warning",
+                            _ => "bg-primary bg-opacity-10 text-primary border-primary"
+                        };
+
+                        <tr>
+                            <td class="text-secondary small text-nowrap">@log.CreatedDate.ToString("dd.MM.yyyy HH:mm")</td>
+                            <td class="fw-semibold">@log.UserName</td>
+                            <td>
+                                <span class="badge bg-secondary bg-opacity-25 text-light border border-secondary border-opacity-50">@log.Module</span>
+                            </td>
+                            <td>
+                                <span class="badge border border-opacity-25 @actionBadge">@log.ActionType</span>
+                            </td>
+                            <td class="small">@log.Description</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+</div>
+
+@section Scripts {
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+    <script>
+        const categoryLabels = @Html.Raw(JsonSerializer.Serialize(Model.CategoryNames));
+        const categoryData = @Html.Raw(JsonSerializer.Serialize(Model.CategoryCourseCounts));
+
+        const courseLabels = @Html.Raw(JsonSerializer.Serialize(Model.CourseTitles));
+        const courseLessonData = @Html.Raw(JsonSerializer.Serialize(Model.CourseLessonCounts));
+
+        const palette = ['#38bdf8', '#818cf8', '#34d399', '#fbbf24', '#f87171', '#c084fc', '#2dd4bf'];
+
+        // 1. Halka Grafik: Kategorilere Göre Kurslar
+        new Chart(document.getElementById('categoryChart'), {
+            type: 'doughnut',
+            data: {
+                labels: categoryLabels,
+                datasets: [{
+                    data: categoryData,
+                    backgroundColor: palette,
+                    borderColor: '#1e293b',
+                    borderWidth: 2
+                }]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                cutout: '62%',
+                plugins: {
+                    legend: {
+                        position: 'bottom',
+                        labels: { color: '#cbd5e1', padding: 14, boxWidth: 12 }
+                    }
+                }
+            }
+        });
+
+        // 2. Sütun Grafik: Kurslara Göre Ders Sayıları
+        new Chart(document.getElementById('courseLessonChart'), {
+            type: 'bar',
+            data: {
+                labels: courseLabels,
+                datasets: [{
+                    label: 'Ders Sayısı',
+                    data: courseLessonData,
+                    backgroundColor: 'rgba(56, 189, 248, 0.75)',
+                    borderColor: '#38bdf8',
+                    borderWidth: 1,
+                    borderRadius: 6,
+                    maxBarThickness: 42
+                }]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                plugins: {
+                    legend: { display: false }
+                },
+                scales: {
+                    x: {
+                        ticks: { color: '#94a3b8' },
+                        grid: { color: 'rgba(148, 163, 184, 0.08)' }
+                    },
+                    y: {
+                        beginAtZero: true,
+                        ticks: { color: '#94a3b8', stepSize: 1 },
+                        grid: { color: 'rgba(148, 163, 184, 0.12)' }
+                    }
+                }
+            }
+        });
+    </script>
+}

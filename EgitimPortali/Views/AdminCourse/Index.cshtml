@@ -1,0 +1,305 @@
+﻿@model List<EgitimPortali.Models.Course>
+@{
+    ViewData["Title"] = "Kurs Yönetimi";
+    Layout = "~/Views/Shared/_AdminLayout.cshtml";
+}
+
+<div class="card card-dark p-4">
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4">
+        <div>
+            <h5 class="mb-1 fw-semibold">
+                Kurslar
+                <span class="badge bg-info bg-opacity-10 text-info border border-info border-opacity-25 ms-2" id="courseResultCount">@Model.Count</span>
+            </h5>
+            <small class="text-secondary">Arama, kategori, seviye ve yayın durumu filtreleri AJAX ile anlık çalışır.</small>
+        </div>
+        <a asp-action="Create" class="btn btn-info text-dark fw-semibold btn-sm">
+            <i class="bi bi-plus-lg me-1"></i> Yeni Kurs Ekle
+        </a>
+    </div>
+
+    <!-- AJAX Canlı Arama ve Filtreleme Çubuğu -->
+    <div class="row g-2 mb-4 p-3 rounded-3 bg-black bg-opacity-25 border border-secondary border-opacity-25">
+        <div class="col-md-4">
+            <div class="input-group input-group-sm">
+                <span class="input-group-text bg-dark border-secondary text-secondary">
+                    <i class="bi bi-search"></i>
+                </span>
+                <input type="text" id="searchInput" class="form-control bg-dark border-secondary text-light"
+                       placeholder="Kurs adı veya eğitmen ara..." />
+            </div>
+        </div>
+
+        <div class="col-md-3">
+            <select id="categoryFilter" asp-items="ViewBag.Categories" class="form-select form-select-sm bg-dark border-secondary text-light">
+                <option value="">Tüm Kategoriler</option>
+            </select>
+        </div>
+
+        <div class="col-md-2">
+            <select id="levelFilter" class="form-select form-select-sm bg-dark border-secondary text-light">
+                <option value="">Tüm Seviyeler</option>
+                <option value="Başlangıç">Başlangıç</option>
+                <option value="Orta">Orta</option>
+                <option value="İleri">İleri</option>
+            </select>
+        </div>
+
+        <div class="col-md-2">
+            <select id="statusFilter" class="form-select form-select-sm bg-dark border-secondary text-light">
+                <option value="">Tüm Durumlar</option>
+                <option value="published">Yayında</option>
+                <option value="draft">Taslak</option>
+            </select>
+        </div>
+
+        <div class="col-md-1 d-grid">
+            <button type="button" id="resetFilterBtn" class="btn btn-outline-secondary btn-sm" title="Filtreleri Temizle">
+                <i class="bi bi-arrow-counterclockwise"></i>
+            </button>
+        </div>
+    </div>
+
+    <div class="table-responsive">
+        <table class="table table-dark-custom align-middle mb-0">
+            <thead>
+                <tr class="text-secondary small">
+                    <th style="width: 85px;">Kapak</th>
+                    <th>Kurs Adı</th>
+                    <th>Kategori</th>
+                    <th>Seviye</th>
+                    <th>Eğitmen</th>
+                    <th>Ders</th>
+                    <th>Fiyat</th>
+                    <th>Durum</th>
+                    <th class="text-end">İşlemler</th>
+                </tr>
+            </thead>
+            <tbody id="courseTableBody">
+                @if (!Model.Any())
+                {
+                    <tr>
+                        <td colspan="9" class="text-center py-5 text-secondary">
+                            <i class="bi bi-journal-x fs-1 d-block mb-2"></i>
+                            Henüz kurs eklenmedi. Sağ üstteki butondan ilk kursu ekleyebilirsiniz.
+                        </td>
+                    </tr>
+                }
+                else
+                {
+                    @foreach (var item in Model)
+                    {
+                        var levelBadge = item.Level switch
+                        {
+                            "İleri" => "bg-danger bg-opacity-10 text-danger border-danger",
+                            "Orta" => "bg-warning bg-opacity-10 text-warning border-warning",
+                            _ => "bg-success bg-opacity-10 text-success border-success"
+                        };
+
+                        <tr id="course-row-@item.Id">
+                            <td>
+                                @if (!string.IsNullOrWhiteSpace(item.ImageUrl))
+                                {
+                                    <img src="@item.ImageUrl" alt="@item.Title"
+                                         class="rounded border border-secondary border-opacity-50"
+                                         style="width: 72px; height: 44px; object-fit: cover;" />
+                                }
+                                else
+                                {
+                                    <div class="rounded bg-dark border border-secondary border-opacity-25 d-flex align-items-center justify-content-center text-secondary"
+                                         style="width: 72px; height: 44px;">
+                                        <i class="bi bi-image"></i>
+                                    </div>
+                                }
+                            </td>
+                            <td>
+                                <a asp-action="Details" asp-route-id="@item.Id" class="fw-semibold text-light text-decoration-none">
+                                    @item.Title
+                                </a>
+                            </td>
+                            <td>
+                                <span class="badge bg-info bg-opacity-10 text-info border border-info border-opacity-25">
+                                    @(item.Category?.Name ?? "-")
+                                </span>
+                            </td>
+                            <td>
+                                <span class="badge border border-opacity-25 @levelBadge">
+                                    @(string.IsNullOrWhiteSpace(item.Level) ? "Başlangıç" : item.Level)
+                                </span>
+                            </td>
+                            <td>@item.InstructorName</td>
+                            <td>@item.Lessons.Count ders</td>
+                            <td>@(item.Price == 0 ? "Ücretsiz" : item.Price.ToString("C0"))</td>
+                            <td>
+                                <button type="button"
+                                        class="btn btn-sm @(item.IsPublished ? "btn-success" : "btn-secondary")"
+                                        onclick="togglePublish(@item.Id, this)">
+                                    @(item.IsPublished ? "Yayında" : "Taslak")
+                                </button>
+                            </td>
+                            <td class="text-end text-nowrap">
+                                <a asp-action="Details" asp-route-id="@item.Id" class="btn btn-outline-warning btn-sm me-1" title="Müfredat ve İçerik">
+                                    <i class="bi bi-list-ul me-1"></i>Müfredat
+                                </a>
+                                <a asp-action="Edit" asp-route-id="@item.Id" class="btn btn-outline-info btn-sm me-1" title="Düzenle">
+                                    <i class="bi bi-pencil"></i>
+                                </a>
+                                <button type="button" class="btn btn-outline-danger btn-sm" onclick="deleteCourseAjax(@item.Id)" title="Sil">
+                                    <i class="bi bi-trash"></i>
+                                </button>
+                            </td>
+                        </tr>
+                    }
+                }
+            </tbody>
+        </table>
+    </div>
+</div>
+
+@section Scripts {
+    <script>
+        let searchTimer = null;
+
+        function escapeHtml(text) {
+            return $('<div>').text(text || '').html();
+        }
+
+        function getLevelBadgeClass(level) {
+            if (level === 'İleri') return 'bg-danger bg-opacity-10 text-danger border-danger';
+            if (level === 'Orta') return 'bg-warning bg-opacity-10 text-warning border-warning';
+            return 'bg-success bg-opacity-10 text-success border-success';
+        }
+
+        function formatPrice(price) {
+            if (!price || Number(price) === 0) return 'Ücretsiz';
+            return '₺' + Number(price).toLocaleString('tr-TR', { maximumFractionDigits: 0 });
+        }
+
+        function filterCourses() {
+            $.get('/AdminCourse/FilterAjax', {
+                search: $('#searchInput').val(),
+                categoryId: $('#categoryFilter').val(),
+                level: $('#levelFilter').val(),
+                status: $('#statusFilter').val()
+            }, function (res) {
+                if (!res.success) return;
+
+                $('#courseResultCount').text(res.count);
+
+                if (res.data.length === 0) {
+                    $('#courseTableBody').html(`
+                                <tr>
+                                    <td colspan="9" class="text-center py-5 text-secondary">
+                                        <i class="bi bi-search fs-2 d-block mb-2"></i>
+                                        Seçilen filtrelere uygun kurs bulunamadı.
+                                    </td>
+                                </tr>`);
+                    return;
+                }
+
+                let rowsHtml = '';
+                res.data.forEach(function (c) {
+                    const imgHtml = c.imageUrl
+                        ? `<img src="${escapeHtml(c.imageUrl)}" alt="${escapeHtml(c.title)}" class="rounded border border-secondary border-opacity-50" style="width: 72px; height: 44px; object-fit: cover;" />`
+                        : `<div class="rounded bg-dark border border-secondary border-opacity-25 d-flex align-items-center justify-content-center text-secondary" style="width: 72px; height: 44px;"><i class="bi bi-image"></i></div>`;
+
+                    const statusClass = c.isPublished ? 'btn-success' : 'btn-secondary';
+                    const statusText = c.isPublished ? 'Yayında' : 'Taslak';
+
+                    rowsHtml += `
+                                <tr id="course-row-${c.id}">
+                                    <td>${imgHtml}</td>
+                                    <td>
+                                        <a href="/AdminCourse/Details/${c.id}" class="fw-semibold text-light text-decoration-none">
+                                            ${escapeHtml(c.title)}
+                                        </a>
+                                    </td>
+                                    <td>
+                                        <span class="badge bg-info bg-opacity-10 text-info border border-info border-opacity-25">
+                                            ${escapeHtml(c.categoryName)}
+                                        </span>
+                                    </td>
+                                    <td>
+                                        <span class="badge border border-opacity-25 ${getLevelBadgeClass(c.level)}">
+                                            ${escapeHtml(c.level)}
+                                        </span>
+                                    </td>
+                                    <td>${escapeHtml(c.instructorName)}</td>
+                                    <td>${c.lessonCount} ders</td>
+                                    <td>${formatPrice(c.price)}</td>
+                                    <td>
+                                        <button type="button" class="btn btn-sm ${statusClass}" onclick="togglePublish(${c.id}, this)">
+                                            ${statusText}
+                                        </button>
+                                    </td>
+                                    <td class="text-end text-nowrap">
+                                        <a href="/AdminCourse/Details/${c.id}" class="btn btn-outline-warning btn-sm me-1" title="Müfredat ve İçerik">
+                                            <i class="bi bi-list-ul me-1"></i>Müfredat
+                                        </a>
+                                        <a href="/AdminCourse/Edit/${c.id}" class="btn btn-outline-info btn-sm me-1" title="Düzenle">
+                                            <i class="bi bi-pencil"></i>
+                                        </a>
+                                        <button type="button" class="btn btn-outline-danger btn-sm" onclick="deleteCourseAjax(${c.id})" title="Sil">
+                                            <i class="bi bi-trash"></i>
+                                        </button>
+                                    </td>
+                                </tr>`;
+                });
+
+                $('#courseTableBody').html(rowsHtml);
+            });
+        }
+
+        $('#searchInput').on('keyup', function () {
+            clearTimeout(searchTimer);
+            searchTimer = setTimeout(filterCourses, 220);
+        });
+
+        $('#categoryFilter, #levelFilter, #statusFilter').on('change', filterCourses);
+
+        $('#resetFilterBtn').on('click', function () {
+            $('#searchInput').val('');
+            $('#categoryFilter').val('');
+            $('#levelFilter').val('');
+            $('#statusFilter').val('');
+            filterCourses();
+        });
+
+        function togglePublish(id, btn) {
+            $.ajax({
+                url: '/AdminCourse/TogglePublishAjax',
+                type: 'POST',
+                data: { id: id },
+                success: function (res) {
+                    if (res.success) {
+                        if (res.isPublished) {
+                            $(btn).removeClass('btn-secondary').addClass('btn-success').text('Yayında');
+                        } else {
+                            $(btn).removeClass('btn-success').addClass('btn-secondary').text('Taslak');
+                        }
+                    }
+                }
+            });
+        }
+
+        function deleteCourseAjax(id) {
+            confirmDelete('Bu kursu ve kapak görselini silmek istediğinize emin misiniz?', function () {
+                $.ajax({
+                    url: '/AdminCourse/DeleteAjax',
+                    type: 'POST',
+                    data: { id: id },
+                    success: function (res) {
+                        if (res.success) {
+                            $('#course-row-' + id).fadeOut(200, function () {
+                                $(this).remove();
+                                const remaining = $('#courseTableBody tr[id^="course-row-"]').length;
+                                $('#courseResultCount').text(remaining);
+                            });
+                            showToast('Kurs AJAX ile silindi.', 'warning');
+                        }
+                    }
+                });
+            });
+        }
+    </script>
+}

@@ -1,0 +1,107 @@
+﻿@model EgitimPortali.Models.Course
+@{
+    ViewData["Title"] = "Yeni Kurs Ekle";
+    Layout = "~/Views/Shared/_AdminLayout.cshtml";
+}
+
+<div class="card card-dark p-4" style="max-width: 820px;">
+    <h5 class="fw-semibold mb-4">Yeni Kurs Bilgileri</h5>
+
+    <form asp-action="Create" method="post" enctype="multipart/form-data">
+        <div asp-validation-summary="ModelOnly" class="alert alert-danger py-2 small"></div>
+
+        <div class="row g-3">
+            <div class="col-md-8">
+                <label asp-for="Title" class="form-label small text-secondary">Kurs Başlığı</label>
+                <input asp-for="Title" class="form-control bg-dark border-secondary text-light" placeholder="Örn: Sıfırdan ASP.NET Core MVC" />
+                <span asp-validation-for="Title" class="text-danger small"></span>
+            </div>
+
+            <div class="col-md-4">
+                <label asp-for="CategoryId" class="form-label small text-secondary">Kategori</label>
+                <select asp-for="CategoryId" asp-items="ViewBag.Categories" class="form-select bg-dark border-secondary text-light">
+                    <option value="">Kategori Seçin</option>
+                </select>
+                <span asp-validation-for="CategoryId" class="text-danger small"></span>
+            </div>
+
+            <div class="col-md-4">
+                <label asp-for="InstructorName" class="form-label small text-secondary">Eğitmen Adı</label>
+                <input asp-for="InstructorName" class="form-control bg-dark border-secondary text-light" placeholder="Örn: Doç. Dr. Abdülkadir Koçer" />
+                <span asp-validation-for="InstructorName" class="text-danger small"></span>
+            </div>
+
+            <div class="col-md-4">
+                <label asp-for="Level" class="form-label small text-secondary">Seviye</label>
+                <select asp-for="Level" class="form-select bg-dark border-secondary text-light">
+                    <option value="Başlangıç">Başlangıç</option>
+                    <option value="Orta">Orta</option>
+                    <option value="İleri">İleri</option>
+                </select>
+            </div>
+
+            <div class="col-md-4">
+                <label asp-for="Price" class="form-label small text-secondary">Fiyat (₺ — Ücretsiz: 0)</label>
+                <input asp-for="Price" type="number" min="0" step="1" class="form-control bg-dark border-secondary text-light" value="0" />
+                <span asp-validation-for="Price" class="text-danger small"></span>
+            </div>
+
+            <div class="col-md-7">
+                <label class="form-label small text-secondary">Kapak Görseli Yükle (JPG, PNG, WEBP — Maks. 5 MB)</label>
+                <input type="file" name="imageFile" id="imageFileInput" accept=".jpg,.jpeg,.png,.webp"
+                       class="form-control bg-dark border-secondary text-light" />
+                <span asp-validation-for="ImageUrl" class="text-danger small"></span>
+            </div>
+
+            <div class="col-md-5 d-flex align-items-end">
+                <div class="w-100">
+                    <label asp-for="ImageUrl" class="form-label small text-secondary">veya Harici Görsel URL</label>
+                    <input asp-for="ImageUrl" class="form-control bg-dark border-secondary text-light" placeholder="https://..." />
+                </div>
+            </div>
+
+            <div class="col-12 d-none" id="previewContainer">
+                <img id="imagePreview" src="#" alt="Önizleme"
+                     class="rounded border border-info border-opacity-50"
+                     style="max-height: 170px; object-fit: cover;" />
+            </div>
+
+            <div class="col-12">
+                <label asp-for="Description" class="form-label small text-secondary">Kurs Açıklaması</label>
+                <textarea asp-for="Description" rows="4" class="form-control bg-dark border-secondary text-light" placeholder="Kurs içeriği ve kazanımlar hakkında açıklama..."></textarea>
+            </div>
+
+            <div class="col-12">
+                <div class="form-check form-switch">
+                    <input asp-for="IsPublished" class="form-check-input" checked />
+                    <label asp-for="IsPublished" class="form-check-label small text-secondary">Kursu hemen yayınla</label>
+                </div>
+            </div>
+        </div>
+
+        <div class="d-flex gap-2 mt-4">
+            <button type="submit" class="btn btn-info text-dark fw-semibold btn-sm px-4">
+                <i class="bi bi-check-lg me-1"></i> Kaydet
+            </button>
+            <a asp-action="Index" class="btn btn-outline-secondary btn-sm px-3">İptal</a>
+        </div>
+    </form>
+</div>
+
+@section Scripts {
+    <script>
+        $('#imageFileInput').on('change', function (e) {
+            const file = e.target.files[0];
+            if (file) {
+                const reader = new FileReader();
+                reader.onload = function (ev) {
+                    $('#imagePreview').attr('src', ev.target.result);
+                    $('#previewContainer').removeClass('d-none');
+                };
+                reader.readAsDataURL(file);
+            } else {
+                $('#previewContainer').addClass('d-none');
+            }
+        });
+    </script>
+}

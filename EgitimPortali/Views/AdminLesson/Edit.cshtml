@@ -1,0 +1,64 @@
+﻿@model EgitimPortali.Models.Lesson
+@{
+    ViewData["Title"] = "Ders Düzenle";
+    Layout = "~/Views/Shared/_AdminLayout.cshtml";
+}
+
+<div class="card card-dark p-4" style="max-width: 780px;">
+    <h5 class="fw-semibold mb-4">Ders Bilgilerini Güncelle</h5>
+
+    <form asp-action="Edit" method="post">
+        <input type="hidden" asp-for="Id" />
+        <div asp-validation-summary="ModelOnly" class="alert alert-danger py-2 small"></div>
+
+        <div class="row g-3">
+            <div class="col-md-12">
+                <label asp-for="CourseId" class="form-label small text-secondary">Bağlı Olduğu Kurs</label>
+                <select asp-for="CourseId" asp-items="ViewBag.Courses" class="form-select bg-dark border-secondary text-light"></select>
+                <span asp-validation-for="CourseId" class="text-danger small"></span>
+            </div>
+
+            <div class="col-md-12">
+                <label asp-for="Title" class="form-label small text-secondary">Ders Başlığı</label>
+                <input asp-for="Title" class="form-control bg-dark border-secondary text-light" />
+                <span asp-validation-for="Title" class="text-danger small"></span>
+            </div>
+
+            <div class="col-md-6">
+                <label asp-for="OrderIndex" class="form-label small text-secondary">Ders Sırası</label>
+                <input asp-for="OrderIndex" type="number" min="1" class="form-control bg-dark border-secondary text-light" />
+                <span asp-validation-for="OrderIndex" class="text-danger small"></span>
+            </div>
+
+            <div class="col-md-6">
+                <label asp-for="DurationMinutes" class="form-label small text-secondary">Süre (Dakika)</label>
+                <input asp-for="DurationMinutes" type="number" min="1" class="form-control bg-dark border-secondary text-light" />
+                <span asp-validation-for="DurationMinutes" class="text-danger small"></span>
+            </div>
+
+            <div class="col-md-12">
+                <label asp-for="VideoUrl" class="form-label small text-secondary">Video URL (Opsiyonel)</label>
+                <input asp-for="VideoUrl" class="form-control bg-dark border-secondary text-light" />
+            </div>
+
+            <div class="col-md-12">
+                <label asp-for="Content" class="form-label small text-secondary">Ders İçeriği / Yazılı Ders Notu</label>
+                <textarea asp-for="Content" rows="5" class="form-control bg-dark border-secondary text-light"></textarea>
+            </div>
+
+            <div class="col-12">
+                <div class="form-check form-switch">
+                    <input asp-for="IsFreePreview" class="form-check-input" />
+                    <label asp-for="IsFreePreview" class="form-check-label small text-secondary">Ücretsiz önizlemeye açık ders</label>
+                </div>
+            </div>
+        </div>
+
+        <div class="d-flex gap-2 mt-4">
+            <button type="submit" class="btn btn-info text-dark fw-semibold btn-sm px-4">
+                <i class="bi bi-check-lg me-1"></i> Güncelle
+            </button>
+            <a asp-action="Index" class="btn btn-outline-secondary btn-sm px-3">İptal</a>
+        </div>
+    </form>
+</div>

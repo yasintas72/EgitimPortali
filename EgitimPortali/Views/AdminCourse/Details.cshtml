@@ -1,0 +1,386 @@
+﻿@model EgitimPortali.Models.Course
+@{
+    ViewData["Title"] = "Kurs Müfredatı";
+    Layout = "~/Views/Shared/_AdminLayout.cshtml";
+    var orderedLessons = Model.Lessons.OrderBy(l => l.OrderIndex).ToList();
+    var totalMinutes = orderedLessons.Sum(l => l.DurationMinutes);
+    var levelBadge = Model.Level switch
+    {
+        "İleri" => "bg-danger bg-opacity-10 text-danger border-danger",
+        "Orta" => "bg-warning bg-opacity-10 text-warning border-warning",
+        _ => "bg-success bg-opacity-10 text-success border-success"
+    };
+}
+
+<div id="curriculumAlert"></div>
+
+<!-- Kurs Üst Bilgi Kartı -->
+<div class="card card-dark p-4 mb-4">
+    <div class="row g-4 align-items-center">
+        <div class="col-md-3">
+            @if (!string.IsNullOrWhiteSpace(Model.ImageUrl))
+            {
+                <img src="@Model.ImageUrl" alt="@Model.Title"
+                     class="img-fluid rounded-3 border border-secondary border-opacity-50 w-100"
+                     style="height: 170px; object-fit: cover;" />
+            }
+            else
+            {
+                <div class="rounded-3 bg-dark border border-secondary border-opacity-25 d-flex align-items-center justify-content-center text-secondary"
+                     style="height: 170px;">
+                    <i class="bi bi-image fs-1"></i>
+                </div>
+            }
+        </div>
+        <div class="col-md-9">
+            <div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-2">
+                <div>
+                    <span class="badge bg-info bg-opacity-10 text-info border border-info border-opacity-25 me-1">
+                        @(Model.Category?.Name ?? "-")
+                    </span>
+                    <span class="badge border border-opacity-25 me-1 @levelBadge">
+                        @(string.IsNullOrWhiteSpace(Model.Level) ? "Başlangıç" : Model.Level)
+                    </span>
+                    <span class="badge @(Model.IsPublished ? "bg-success" : "bg-secondary")">
+                        @(Model.IsPublished ? "Yayında" : "Taslak")
+                    </span>
+                </div>
+                <div class="d-flex gap-2">
+                    <a asp-action="Edit" asp-route-id="@Model.Id" class="btn btn-outline-info btn-sm">
+                        <i class="bi bi-pencil me-1"></i> Kursu Düzenle
+                    </a>
+                    <a asp-action="Index" class="btn btn-outline-secondary btn-sm">
+                        <i class="bi bi-arrow-left me-1"></i> Kurslara Dön
+                    </a>
+                </div>
+            </div>
+
+            <h4 class="fw-bold mb-2">@Model.Title</h4>
+            <p class="text-secondary mb-3">
+                @(string.IsNullOrWhiteSpace(Model.Description) ? "Bu kurs için henüz açıklama eklenmemiş." : Model.Description)
+            </p>
+
+            <div class="d-flex flex-wrap gap-4 small">
+                <div><i class="bi bi-person text-info me-1"></i> <span class="text-secondary">Eğitmen:</span> <strong>@Model.InstructorName</strong></div>
+                <div><i class="bi bi-tag text-info me-1"></i> <span class="text-secondary">Fiyat:</span> <strong>@(Model.Price == 0 ? "Ücretsiz" : Model.Price.ToString("C0"))</strong></div>
+                <div><i class="bi bi-collection-play text-info me-1"></i> <span class="text-secondary">Ders Sayısı:</span> <strong id="lessonCountStat">@orderedLessons.Count</strong></div>
+                <div><i class="bi bi-clock text-info me-1"></i> <span class="text-secondary">Toplam Süre:</span> <strong id="totalDurationStat">@totalMinutes dk</strong></div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Müfredat / Ders Listesi Kartı -->
+<div class="card card-dark p-4">
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4">
+        <div>
+            <h5 class="mb-1 fw-semibold">Kurs Müfredatı</h5>
+            <small class="text-secondary">Bu kursa sayfadan çıkmadan AJAX ile hızlı ders ekleyebilir ve içerikleri önizleyebilirsiniz.</small>
+        </div>
+        <button type="button" class="btn btn-info text-dark fw-semibold btn-sm" onclick="openQuickLessonModal()">
+            <i class="bi bi-plus-lg me-1"></i> Hızlı Ders Ekle (AJAX)
+        </button>
+    </div>
+
+    <div class="table-responsive">
+        <table class="table table-dark-custom align-middle mb-0">
+            <thead>
+                <tr class="text-secondary small">
+                    <th style="width: 75px;">Sıra</th>
+                    <th>Ders Başlığı</th>
+                    <th>Erişim</th>
+                    <th>Süre</th>
+                    <th>İçerik / Video</th>
+                    <th class="text-end">İşlemler</th>
+                </tr>
+            </thead>
+            <tbody id="curriculumTableBody">
+                @if (!orderedLessons.Any())
+                {
+                    <tr id="emptyLessonRow">
+                        <td colspan="6" class="text-center py-5 text-secondary">
+                            <i class="bi bi-play-btn fs-2 d-block mb-2"></i>
+                            Bu kursa henüz ders eklenmedi. Sağ üstteki butondan hemen ilk dersi ekleyebilirsiniz.
+                        </td>
+                    </tr>
+                }
+                else
+                {
+                    foreach (var lesson in orderedLessons)
+                    {
+                        <tr id="lesson-row-@lesson.Id" data-duration="@lesson.DurationMinutes">
+                            <td class="text-secondary fw-semibold">#@lesson.OrderIndex</td>
+                            <td class="fw-semibold">@lesson.Title</td>
+                            <td>
+                                @if (lesson.IsFreePreview)
+                                {
+                                    <span class="badge bg-success bg-opacity-10 text-success border border-success border-opacity-25">Ücretsiz Önizleme</span>
+                                }
+                                else
+                                {
+                                    <span class="badge bg-secondary bg-opacity-10 text-secondary border border-secondary border-opacity-25">Kayıtlı</span>
+                                }
+                            </td>
+                            <td>@lesson.DurationMinutes dk</td>
+                            <td>
+                                <button type="button" class="btn btn-outline-info btn-sm" onclick="openLessonPreview(@lesson.Id)">
+                                    <i class="bi bi-play-circle me-1"></i> Önizle
+                                </button>
+                            </td>
+                            <td class="text-end text-nowrap">
+                                <a asp-controller="AdminLesson" asp-action="Edit" asp-route-id="@lesson.Id" class="btn btn-outline-secondary btn-sm me-1" title="Düzenle">
+                                    <i class="bi bi-pencil"></i>
+                                </a>
+                                <button type="button" class="btn btn-outline-danger btn-sm" onclick="deleteLessonAjax(@lesson.Id)" title="Sil">
+                                    <i class="bi bi-trash"></i>
+                                </button>
+                            </td>
+                        </tr>
+                    }
+                }
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<!-- AJAX Hızlı Ders Ekle Modal -->
+<div class="modal fade" id="quickLessonModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-lg modal-dialog-centered">
+        <div class="modal-content bg-dark border-secondary">
+            <div class="modal-header border-secondary">
+                <h5 class="modal-title fw-semibold">Kursa Hızlı Ders Ekle</h5>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <div class="row g-3">
+                    <div class="col-md-8">
+                        <label class="form-label small text-secondary">Ders Başlığı</label>
+                        <input type="text" id="qlTitle" class="form-control bg-dark border-secondary text-light" placeholder="Örn: 2. Entity Framework Core İlişkileri" />
+                    </div>
+                    <div class="col-md-2">
+                        <label class="form-label small text-secondary">Sıra</label>
+                        <input type="number" id="qlOrder" min="1" class="form-control bg-dark border-secondary text-light" value="1" />
+                    </div>
+                    <div class="col-md-2">
+                        <label class="form-label small text-secondary">Süre (dk)</label>
+                        <input type="number" id="qlDuration" min="1" class="form-control bg-dark border-secondary text-light" value="15" />
+                    </div>
+                    <div class="col-12">
+                        <label class="form-label small text-secondary">Video URL (YouTube vb. — Opsiyonel)</label>
+                        <input type="text" id="qlVideoUrl" class="form-control bg-dark border-secondary text-light" placeholder="https://www.youtube.com/watch?v=..." />
+                    </div>
+                    <div class="col-12">
+                        <label class="form-label small text-secondary">Ders İçeriği / Yazılı Ders Notu</label>
+                        <textarea id="qlContent" rows="4" class="form-control bg-dark border-secondary text-light" placeholder="Ders özeti, önemli noktalar veya kod notları..."></textarea>
+                    </div>
+                    <div class="col-12">
+                        <div class="form-check form-switch">
+                            <input type="checkbox" id="qlFreePreview" class="form-check-input" />
+                            <label for="qlFreePreview" class="form-check-label small text-secondary">Ücretsiz önizlemeye açık ders</label>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            <div class="modal-footer border-secondary">
+                <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-dismiss="modal">İptal</button>
+                <button type="button" class="btn btn-info text-dark fw-semibold btn-sm" onclick="saveQuickLesson()">
+                    <i class="bi bi-check-lg me-1"></i> Dersi Ekle
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Ders Önizleme Modal (Video + Yazılı Ders Notu) -->
+<div class="modal fade" id="lessonPreviewModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-lg modal-dialog-centered">
+        <div class="modal-content bg-dark border-secondary">
+            <div class="modal-header border-secondary">
+                <div>
+                    <h5 class="modal-title fw-semibold mb-0" id="previewLessonTitle">Ders Önizleme</h5>
+                    <small class="text-secondary" id="previewLessonMeta"></small>
+                </div>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <div id="previewVideoWrapper" class="ratio ratio-16x9 mb-3 d-none">
+                    <iframe id="previewVideoIframe" src="" title="Ders Videosu" allowfullscreen class="rounded border border-secondary"></iframe>
+                </div>
+                <div id="previewExternalLink" class="mb-3 d-none">
+                    <a id="previewExternalAnchor" href="#" target="_blank" class="btn btn-outline-info btn-sm">
+                        <i class="bi bi-box-arrow-up-right me-1"></i> Video Bağlantısını Yeni Sekmede Aç
+                    </a>
+                </div>
+                <div>
+                    <div class="text-secondary small fw-semibold mb-2">
+                        <i class="bi bi-file-text me-1"></i> Ders İçeriği / Notlar
+                    </div>
+                    <div id="previewLessonContent" class="p-3 rounded bg-black bg-opacity-25 border border-secondary border-opacity-25" style="white-space: pre-wrap;"></div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <script>
+        const courseId = @Model.Id;
+        const quickLessonModal = new bootstrap.Modal(document.getElementById('quickLessonModal'));
+        const lessonPreviewModalEl = document.getElementById('lessonPreviewModal');
+        const lessonPreviewModal = new bootstrap.Modal(lessonPreviewModalEl);
+
+        lessonPreviewModalEl.addEventListener('hidden.bs.modal', function () {
+            $('#previewVideoIframe').attr('src', '');
+        });
+
+        function escapeHtml(text) {
+            return $('<div>').text(text || '').html();
+        }
+
+        function showCurriculumAlert(msg, type = 'success') {
+            if (typeof showToast === 'function') {
+                showToast(msg, type);
+            } else {
+                $('#curriculumAlert').html(`
+                            <div class="alert alert-${type} alert-dismissible fade show" role="alert">
+                                ${msg}
+                                <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+                            </div>`);
+            }
+        }
+
+        function updateCurriculumStats() {
+            const rows = $('#curriculumTableBody tr[id^="lesson-row-"]');
+            let totalMin = 0;
+            rows.each(function () {
+                totalMin += parseInt($(this).attr('data-duration')) || 0;
+            });
+            $('#lessonCountStat').text(rows.length);
+            $('#totalDurationStat').text(totalMin + ' dk');
+        }
+
+        function openQuickLessonModal() {
+            const nextOrder = $('#curriculumTableBody tr[id^="lesson-row-"]').length + 1;
+            $('#qlTitle').val('');
+            $('#qlOrder').val(nextOrder);
+            $('#qlDuration').val(15);
+            $('#qlVideoUrl').val('');
+            $('#qlContent').val('');
+            $('#qlFreePreview').prop('checked', false);
+            quickLessonModal.show();
+        }
+
+        function saveQuickLesson() {
+            const title = $('#qlTitle').val().trim();
+            if (!title) {
+                showCurriculumAlert('Lütfen ders başlığını girin.', 'warning');
+                return;
+            }
+
+            $.ajax({
+                url: '/AdminLesson/CreateAjax',
+                type: 'POST',
+                data: {
+                    courseId: courseId,
+                    title: title,
+                    orderIndex: parseInt($('#qlOrder').val()) || 1,
+                    durationMinutes: parseInt($('#qlDuration').val()) || 10,
+                    videoUrl: $('#qlVideoUrl').val().trim(),
+                    content: $('#qlContent').val().trim(),
+                    isFreePreview: $('#qlFreePreview').is(':checked')
+                },
+                success: function (res) {
+                    if (!res.success) {
+                        showCurriculumAlert(res.message || 'Ders eklenemedi.', 'danger');
+                        return;
+                    }
+
+                    const l = res.data;
+                    $('#emptyLessonRow').remove();
+
+                    const accessBadge = l.isFreePreview
+                        ? '<span class="badge bg-success bg-opacity-10 text-success border border-success border-opacity-25">Ücretsiz Önizleme</span>'
+                        : '<span class="badge bg-secondary bg-opacity-10 text-secondary border border-secondary border-opacity-25">Kayıtlı</span>';
+
+                    const newRow = `
+                                <tr id="lesson-row-${l.id}" data-duration="${l.durationMinutes}">
+                                    <td class="text-secondary fw-semibold">#${l.orderIndex}</td>
+                                    <td class="fw-semibold">${escapeHtml(l.title)}</td>
+                                    <td>${accessBadge}</td>
+                                    <td>${l.durationMinutes} dk</td>
+                                    <td>
+                                        <button type="button" class="btn btn-outline-info btn-sm" onclick="openLessonPreview(${l.id})">
+                                            <i class="bi bi-play-circle me-1"></i> Önizle
+                                        </button>
+                                    </td>
+                                    <td class="text-end text-nowrap">
+                                        <a href="/AdminLesson/Edit/${l.id}" class="btn btn-outline-secondary btn-sm me-1" title="Düzenle">
+                                            <i class="bi bi-pencil"></i>
+                                        </a>
+                                        <button type="button" class="btn btn-outline-danger btn-sm" onclick="deleteLessonAjax(${l.id})" title="Sil">
+                                            <i class="bi bi-trash"></i>
+                                        </button>
+                                    </td>
+                                </tr>`;
+
+                    $('#curriculumTableBody').append(newRow);
+                    updateCurriculumStats();
+                    quickLessonModal.hide();
+                    showCurriculumAlert('Ders AJAX ile müfredata eklendi.');
+                }
+            });
+        }
+
+        function deleteLessonAjax(id) {
+            confirmDelete('Bu dersi müfredattan silmek istediğinize emin misiniz?', function () {
+                $.ajax({
+                    url: '/AdminLesson/DeleteAjax',
+                    type: 'POST',
+                    data: { id: id },
+                    success: function (res) {
+                        if (res.success) {
+                            $('#lesson-row-' + id).fadeOut(200, function () {
+                                $(this).remove();
+                                updateCurriculumStats();
+                            });
+                            showCurriculumAlert('Ders AJAX ile silindi.', 'warning');
+                        }
+                    }
+                });
+            });
+        }
+
+        function getYouTubeEmbedUrl(url) {
+            if (!url) return null;
+            const match = url.match(/(?:youtube\.com\/(?:watch\?v=|embed\/|shorts\/)|youtu\.be\/)([a-zA-Z0-9_-]{11})/);
+            return match ? 'https://www.youtube.com/embed/' + match[1] : null;
+        }
+
+        function openLessonPreview(id) {
+            $.get('/AdminLesson/GetDetailAjax', { id: id }, function (res) {
+                if (!res.success) return;
+
+                const d = res.data;
+                $('#previewLessonTitle').text('#' + d.orderIndex + ' — ' + d.title);
+                $('#previewLessonMeta').text(d.courseTitle + ' • ' + d.durationMinutes + ' dk' + (d.isFreePreview ? ' • Ücretsiz Önizleme' : ''));
+
+                const embedUrl = getYouTubeEmbedUrl(d.videoUrl);
+                if (embedUrl) {
+                    $('#previewVideoIframe').attr('src', embedUrl);
+                    $('#previewVideoWrapper').removeClass('d-none');
+                    $('#previewExternalLink').addClass('d-none');
+                } else if (d.videoUrl) {
+                    $('#previewVideoWrapper').addClass('d-none');
+                    $('#previewExternalAnchor').attr('href', d.videoUrl);
+                    $('#previewExternalLink').removeClass('d-none');
+                } else {
+                    $('#previewVideoWrapper').addClass('d-none');
+                    $('#previewExternalLink').addClass('d-none');
+                }
+
+                $('#previewLessonContent').text(d.content ? d.content : 'Bu ders için yazılı ders notu girilmemiş.');
+                lessonPreviewModal.show();
+            });
+        }
+    </script>
+}
