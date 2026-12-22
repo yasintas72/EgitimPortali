@@ -17,13 +17,14 @@
 
             .sidebar {
                 width: 260px;
-                min-height: 100vh;
+                height: 100vh;
                 background-color: #111827;
                 border-right: 1px solid #1f2937;
                 position: fixed;
                 top: 0;
                 left: 0;
                 z-index: 100;
+                overflow-y: auto;
             }
 
             .sidebar-brand {
@@ -39,8 +40,8 @@
 
             .sidebar .nav-link {
                 color: #94a3b8;
-                padding: 0.75rem 1.25rem;
-                margin: 0.2rem 0.75rem;
+                padding: 0.7rem 1.25rem;
+                margin: 0.15rem 0.75rem;
                 border-radius: 0.5rem;
                 display: flex;
                 align-items: center;
@@ -77,6 +78,47 @@
                 --bs-table-bg: transparent;
                 --bs-table-border-color: #334155;
             }
+
+            .live-dot {
+                width: 8px;
+                height: 8px;
+                border-radius: 50%;
+                display: inline-block;
+                background-color: #22c55e;
+                box-shadow: 0 0 8px #22c55e;
+                animation: pulseLive 1.8s infinite;
+            }
+
+                .live-dot.offline {
+                    background-color: #f59e0b;
+                    box-shadow: 0 0 8px #f59e0b;
+                    animation: none;
+                }
+
+            @@keyframes pulseLive {
+                0% {
+                    opacity: 1;
+                    transform: scale(1);
+                }
+
+                50% {
+                    opacity: 0.45;
+                    transform: scale(1.25);
+                }
+
+                100% {
+                    opacity: 1;
+                    transform: scale(1);
+                }
+            }
+
+            .notif-dropdown {
+                width: 340px;
+                max-height: 380px;
+                overflow-y: auto;
+                background-color: #111827;
+                border: 1px solid #334155;
+            }
     </style>
 </head>
 <body>
@@ -108,9 +150,21 @@
                asp-controller="AdminLesson" asp-action="Index">
                 <i class="bi bi-play-btn"></i> Dersler
             </a>
+            <a class="nav-link @(currentController == "AdminEnrollment" && currentAction == "Index" ? "active" : "")"
+               asp-controller="AdminEnrollment" asp-action="Index">
+                <i class="bi bi-bag-check"></i> Kayıtlar &amp; Satışlar
+            </a>
+            <a class="nav-link @(currentController == "AdminEnrollment" && currentAction == "Reviews" ? "active" : "")"
+               asp-controller="AdminEnrollment" asp-action="Reviews">
+                <i class="bi bi-star-half"></i> Değerlendirmeler
+            </a>
             <a class="nav-link @(currentController == "AdminUser" && currentAction == "Index" ? "active" : "")"
                asp-controller="AdminUser" asp-action="Index">
                 <i class="bi bi-people"></i> Kullanıcılar
+            </a>
+            <a class="nav-link @(currentController == "AdminRole" ? "active" : "")"
+               asp-controller="AdminRole" asp-action="Index">
+                <i class="bi bi-shield-check"></i> Roller
             </a>
             <a class="nav-link @(currentController == "AdminLog" ? "active" : "")"
                asp-controller="AdminLog" asp-action="Index">
@@ -119,35 +173,45 @@
             <a class="nav-link @(currentController == "AdminUser" && currentAction == "Profile" ? "active" : "")"
                asp-controller="AdminUser" asp-action="Profile">
                 <i class="bi bi-person-gear"></i> Hesap Ayarları
+            </a>
 
-               
-                <div class="dropdown mt-1">
-                    <a class="nav-link text-success dropdown-toggle" href="#" role="button" data-bs-toggle="dropdown" aria-expanded="false">
-                        <i class="bi bi-file-earmark-spreadsheet"></i> Excel Raporları
-                    </a>
-                    <ul class="dropdown-menu dropdown-menu-dark border-secondary shadow w-100">
-                        <li>
-                            <a class="dropdown-item small" asp-controller="AdminReport" asp-action="ExportCourses">
-                                <i class="bi bi-journal-bookmark text-info me-2"></i> Kurslar Raporu (.csv)
-                            </a>
-                        </li>
-                        <li>
-                            <a class="dropdown-item small" asp-controller="AdminReport" asp-action="ExportLessons">
-                                <i class="bi bi-play-btn text-info me-2"></i> Dersler Raporu (.csv)
-                            </a>
-                        </li>
-                        <li>
-                            <a class="dropdown-item small" asp-controller="AdminReport" asp-action="ExportUsers">
-                                <i class="bi bi-people text-info me-2"></i> Kullanıcılar Raporu (.csv)
-                            </a>
-                        </li>
-                    </ul>
-                </div>
-
-                <a class="nav-link text-info mt-2 border-top border-secondary border-opacity-25 pt-3"
-                   asp-controller="Home" asp-action="Index">
-                    <i class="bi bi-globe2"></i> Siteyi Görüntüle
+            <div class="dropdown mt-1">
+                <a class="nav-link text-success dropdown-toggle" href="#" role="button" data-bs-toggle="dropdown" aria-expanded="false">
+                    <i class="bi bi-file-earmark-spreadsheet"></i> Excel Raporları
                 </a>
+                <ul class="dropdown-menu dropdown-menu-dark border-secondary shadow w-100">
+                    <li>
+                        <a class="dropdown-item small" asp-controller="AdminReport" asp-action="ExportEnrollments">
+                            <i class="bi bi-bag-check text-success me-2"></i> Kayıtlar &amp; Satışlar (.csv)
+                        </a>
+                    </li>
+                    <li>
+                        <a class="dropdown-item small" asp-controller="AdminReport" asp-action="ExportReviews">
+                            <i class="bi bi-star-half text-warning me-2"></i> Değerlendirmeler (.csv)
+                        </a>
+                    </li>
+                    <li><hr class="dropdown-divider border-secondary" /></li>
+                    <li>
+                        <a class="dropdown-item small" asp-controller="AdminReport" asp-action="ExportCourses">
+                            <i class="bi bi-journal-bookmark text-info me-2"></i> Kurslar Raporu (.csv)
+                        </a>
+                    </li>
+                    <li>
+                        <a class="dropdown-item small" asp-controller="AdminReport" asp-action="ExportLessons">
+                            <i class="bi bi-play-btn text-info me-2"></i> Dersler Raporu (.csv)
+                        </a>
+                    </li>
+                    <li>
+                        <a class="dropdown-item small" asp-controller="AdminReport" asp-action="ExportUsers">
+                            <i class="bi bi-people text-info me-2"></i> Kullanıcılar Raporu (.csv)
+                        </a>
+                    </li>
+                </ul>
+            </div>
+
+            <a class="nav-link text-info mt-2 border-top border-secondary border-opacity-25 pt-3"
+               asp-controller="Home" asp-action="Index">
+                <i class="bi bi-globe2"></i> Siteyi Görüntüle
             </a>
         </nav>
 
@@ -162,6 +226,48 @@
         <header class="topbar d-flex justify-content-between align-items-center">
             <h5 class="mb-0 fw-semibold">@ViewData["Title"]</h5>
             <div class="d-flex align-items-center gap-3">
+                <!-- SignalR Canlı Durum & Online Yönetici Sayacı -->
+                <span id="signalrStatusBadge"
+                      class="badge bg-success bg-opacity-10 text-success border border-success border-opacity-25 px-3 py-2 d-flex align-items-center gap-2"
+                      title="SignalR Gerçek Zamanlı Bağlantı">
+                    <span id="signalrDot" class="live-dot offline"></span>
+                    <span id="signalrStatusText">Bağlanıyor...</span>
+                    <span class="opacity-50">|</span>
+                    <span><i class="bi bi-broadcast me-1"></i><strong id="onlineAdminCount">0</strong> Çevrimiçi</span>
+                </span>
+
+                <!-- SignalR Canlı Bildirim Zili -->
+                <div class="dropdown">
+                    <button class="btn btn-outline-secondary btn-sm position-relative"
+                            type="button"
+                            id="notifDropdownBtn"
+                            data-bs-toggle="dropdown"
+                            aria-expanded="false"
+                            onclick="resetUnreadNotifications()"
+                            title="Canlı Bildirimler">
+                        <i class="bi bi-bell"></i>
+                        <span id="signalrNotifBadge"
+                              class="position-absolute top-0 start-100 translate-middle badge rounded-pill bg-danger d-none">
+                            0
+                        </span>
+                    </button>
+                    <div class="dropdown-menu dropdown-menu-end notif-dropdown shadow p-0">
+                        <div class="d-flex justify-content-between align-items-center px-3 py-2 border-bottom border-secondary border-opacity-50">
+                            <span class="small fw-semibold text-light">
+                                <i class="bi bi-lightning-charge-fill text-warning me-1"></i>Canlı Bildirimler
+                            </span>
+                            <button type="button" class="btn btn-link btn-sm text-secondary text-decoration-none p-0" onclick="clearLiveNotifications()">
+                                Temizle
+                            </button>
+                        </div>
+                        <div id="signalrNotifList" class="p-2">
+                            <div id="signalrEmptyMsg" class="text-center text-secondary small py-3">
+                                Henüz canlı bildirim yok.
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
                 <a asp-controller="AdminUser" asp-action="Profile"
                    class="badge bg-info bg-opacity-10 text-info border border-info border-opacity-25 px-3 py-2 text-decoration-none">
                     <i class="bi bi-person-circle me-1"></i> @User.Identity?.Name
@@ -177,6 +283,7 @@
     <script src="https://code.jquery.com/jquery-3.7.1.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/microsoft-signalr/8.0.7/signalr.min.js"></script>
     <script>
             const Toast = Swal.mixin({
                 toast: true,
@@ -228,6 +335,101 @@
                 {
                     <text>showToast(@Html.Raw(JsonSerializer.Serialize(TempData["Error"]?.ToString())), 'error'); </text>
             }
+
+                // === SignalR Gerçek Zamanlı Yönetici Bildirimleri ===
+                let unreadNotifCount = 0;
+
+            function escapeSignalRHtml(text) {
+                return $('<div>').text(text || '').html();
+            }
+
+            function resetUnreadNotifications() {
+                unreadNotifCount = 0;
+                $('#signalrNotifBadge').text('0').addClass('d-none');
+            }
+
+            function clearLiveNotifications() {
+                resetUnreadNotifications();
+                $('#signalrNotifList').html('<div id="signalrEmptyMsg" class="text-center text-secondary small py-3">Henüz canlı bildirim yok.</div>');
+            }
+
+            (function initAdminSignalR() {
+                if (typeof signalR === 'undefined') return;
+
+                const connection = new signalR.HubConnectionBuilder()
+                    .withUrl('/adminNotificationHub')
+                    .withAutomaticReconnect()
+                    .build();
+
+                function setConnectedState(isConnected, label) {
+                    const $dot = $('#signalrDot');
+                    const $text = $('#signalrStatusText');
+                    const $badge = $('#signalrStatusBadge');
+
+                    $text.text(label);
+                    if (isConnected) {
+                        $dot.removeClass('offline');
+                        $badge.removeClass('bg-warning text-warning border-warning')
+                            .addClass('bg-success text-success border-success');
+                    } else {
+                        $dot.addClass('offline');
+                        $badge.removeClass('bg-success text-success border-success')
+                            .addClass('bg-warning text-warning border-warning');
+                    }
+                }
+
+                connection.on('UpdateOnlineCount', function (count) {
+                    $('#onlineAdminCount').text(count);
+                });
+
+                connection.on('ReceiveAdminNotification', function (data) {
+                    $('#signalrEmptyMsg').remove();
+
+                    unreadNotifCount++;
+                    $('#signalrNotifBadge').text(unreadNotifCount).removeClass('d-none');
+
+                    const itemHtml = `
+                                                        <div class="p-2 mb-1 rounded bg-dark border border-secondary border-opacity-25">
+                                                            <div class="d-flex justify-content-between align-items-center mb-1">
+                                                                <span class="badge bg-info bg-opacity-10 text-info border border-info border-opacity-25">${escapeSignalRHtml(data.module)} • ${escapeSignalRHtml(data.actionType)}</span>
+                                                                <small class="text-secondary">${escapeSignalRHtml(data.createdDate)}</small>
+                                                            </div>
+                                                            <div class="small text-light">${escapeSignalRHtml(data.description)}</div>
+                                                            <small class="text-secondary"><i class="bi bi-person me-1"></i>${escapeSignalRHtml(data.userName)}</small>
+                                                        </div>`;
+
+                    $('#signalrNotifList').prepend(itemHtml);
+
+                    const items = $('#signalrNotifList').children();
+                    if (items.length > 15) {
+                        items.slice(15).remove();
+                    }
+
+                    showToast(`[Canlı] ${data.module}: ${data.description}`, 'info');
+                    window.dispatchEvent(new CustomEvent('adminSignalRNotification', { detail: data }));
+                });
+
+                connection.onreconnecting(function () {
+                    setConnectedState(false, 'Yeniden bağlanıyor...');
+                });
+
+                connection.onreconnected(function () {
+                    setConnectedState(true, 'Canlı');
+                });
+
+                connection.onclose(function () {
+                    setConnectedState(false, 'Bağlantı kesildi');
+                });
+
+                connection.start()
+                    .then(function () {
+                        setConnectedState(true, 'Canlı');
+                    })
+                    .catch(function (err) {
+                        setConnectedState(false, 'Bağlantı hatası');
+                        console.error('SignalR bağlantı hatası:', err);
+                    });
+            })();
     </script>
     @await RenderSectionAsync("Scripts", required: false)
 </body>

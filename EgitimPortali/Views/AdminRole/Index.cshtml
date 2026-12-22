@@ -1,0 +1,315 @@
+﻿@model List<EgitimPortali.Models.AppRole>
+@{
+    ViewData["Title"] = "Rol ve Yetki Yönetimi";
+    Layout = "~/Views/Shared/_AdminLayout.cshtml";
+    var userCounts = ViewBag.UserCounts as Dictionary<int, int> ?? new Dictionary<int, int>();
+    var protectedRoles = ViewBag.ProtectedRoles as string[] ?? Array.Empty<string>();
+}
+
+<div class="card card-dark p-4">
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4">
+        <div>
+            <h5 class="mb-1 fw-semibold">
+                Rol ve Yetki Yönetimi
+                <span class="badge bg-info bg-opacity-10 text-info border border-info border-opacity-25 ms-2" id="roleCountBadge">@Model.Count</span>
+            </h5>
+            <small class="text-secondary">ASP.NET Core Identity rollerini yönetin ve kullanıcılara yetki atayın.</small>
+        </div>
+        <button type="button" class="btn btn-info text-dark fw-semibold btn-sm" onclick="openCreateRoleModal()">
+            <i class="bi bi-shield-plus me-1"></i> Yeni Rol Ekle
+        </button>
+    </div>
+
+    <div class="table-responsive">
+        <table class="table table-dark-custom align-middle mb-0">
+            <thead>
+                <tr class="text-secondary small">
+                    <th style="width: 70px;">#</th>
+                    <th>Rol Adı</th>
+                    <th style="width: 180px;">Kullanıcı Sayısı</th>
+                    <th style="width: 150px;">Durum</th>
+                    <th style="width: 210px;" class="text-end">İşlemler</th>
+                </tr>
+            </thead>
+            <tbody id="roleTableBody">
+                @foreach (var role in Model)
+                {
+                    var count = userCounts.ContainsKey(role.Id) ? userCounts[role.Id] : 0;
+                    var isProtected = protectedRoles.Contains(role.Name);
+                    var badgeClass = role.Name switch
+                    {
+                        "Admin" => "bg-danger bg-opacity-10 text-danger border-danger",
+                        "Eğitmen" => "bg-warning bg-opacity-10 text-warning border-warning",
+                        _ => "bg-info bg-opacity-10 text-info border-info"
+                    };
+
+                    <tr id="role-row-@role.Id">
+                        <td class="text-secondary">@role.Id</td>
+                        <td>
+                            <span class="badge border border-opacity-25 px-3 py-2 role-name-badge @badgeClass">@role.Name</span>
+                        </td>
+                        <td>
+                            <span class="badge bg-secondary bg-opacity-25 text-light role-user-count">@count kullanıcı</span>
+                        </td>
+                        <td>
+                            @if (isProtected)
+                            {
+                                <span class="badge bg-secondary bg-opacity-25 text-secondary border border-secondary border-opacity-25">
+                                    <i class="bi bi-lock-fill me-1"></i>Sistem Rolü
+                                </span>
+                            }
+                            else
+                            {
+                                <span class="badge bg-success bg-opacity-10 text-success border border-success border-opacity-25">Özel Rol</span>
+                            }
+                        </td>
+                        <td class="text-end text-nowrap">
+                            <button type="button" class="btn btn-outline-warning btn-sm me-1" onclick="openRoleUsersModal(@role.Id)" title="Kullanıcı Yetkileri">
+                                <i class="bi bi-people"></i>
+                            </button>
+                            @if (isProtected)
+                            {
+                                <button type="button" class="btn btn-outline-secondary btn-sm me-1" disabled title="Sistem rolü düzenlenemez">
+                                    <i class="bi bi-pencil"></i>
+                                </button>
+                                <button type="button" class="btn btn-outline-secondary btn-sm" disabled title="Sistem rolü silinemez">
+                                    <i class="bi bi-shield-lock"></i>
+                                </button>
+                            }
+                            else
+                            {
+                                <button type="button" class="btn btn-outline-info btn-sm me-1" onclick="openEditRoleModal(@role.Id)" title="Düzenle">
+                                    <i class="bi bi-pencil"></i>
+                                </button>
+                                <button type="button" class="btn btn-outline-danger btn-sm" onclick="deleteRoleAjax(@role.Id)" title="Sil">
+                                    <i class="bi bi-trash"></i>
+                                </button>
+                            }
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<!-- Rol Ekle / Düzenle Modal -->
+<div class="modal fade" id="roleModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content bg-dark border-secondary">
+            <div class="modal-header border-secondary">
+                <h5 class="modal-title fw-semibold" id="roleModalTitle">Yeni Rol Ekle</h5>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <input type="hidden" id="roleId" value="0" />
+                <div class="mb-2">
+                    <label class="form-label small text-secondary">Rol Adı</label>
+                    <input type="text" id="roleName" class="form-control bg-dark border-secondary text-light" placeholder="Örn: Eğitmen, Editör, Moderatör" />
+                </div>
+            </div>
+            <div class="modal-footer border-secondary">
+                <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-dismiss="modal">İptal</button>
+                <button type="button" class="btn btn-info text-dark fw-semibold btn-sm" onclick="saveRoleAjax()">
+                    <i class="bi bi-check-lg me-1"></i> Kaydet
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Role Kullanıcı Atama Modal -->
+<div class="modal fade" id="roleUsersModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-lg">
+        <div class="modal-content bg-dark border-secondary">
+            <div class="modal-header border-secondary">
+                <h5 class="modal-title fw-semibold" id="roleUsersModalTitle">Rol Yetkileri</h5>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <input type="hidden" id="activeRoleId" value="0" />
+                <div id="roleUsersList" class="list-group list-group-flush"></div>
+            </div>
+            <div class="modal-footer border-secondary">
+                <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-dismiss="modal">Kapat</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <script>
+        const roleModal = new bootstrap.Modal(document.getElementById('roleModal'));
+        const roleUsersModal = new bootstrap.Modal(document.getElementById('roleUsersModal'));
+
+        function escapeHtml(text) {
+            return $('<div>').text(text || '').html();
+        }
+
+        function openCreateRoleModal() {
+            $('#roleId').val(0);
+            $('#roleName').val('');
+            $('#roleModalTitle').text('Yeni Rol Ekle');
+            roleModal.show();
+        }
+
+        function openEditRoleModal(id) {
+            const name = $('#role-row-' + id).find('.role-name-badge').text().trim();
+            $('#roleId').val(id);
+            $('#roleName').val(name);
+            $('#roleModalTitle').text('Rol Düzenle');
+            roleModal.show();
+        }
+
+        function saveRoleAjax() {
+            const id = parseInt($('#roleId').val());
+            const name = $('#roleName').val().trim();
+            if (name.length < 2) {
+                showToast('Rol adı en az 2 karakter olmalıdır.', 'warning');
+                return;
+            }
+
+            const url = id === 0 ? '/AdminRole/CreateAjax' : '/AdminRole/UpdateAjax';
+            const payload = id === 0 ? { name } : { id, name };
+
+            $.ajax({
+                url: url,
+                type: 'POST',
+                data: payload,
+                success: function (res) {
+                    if (!res.success) {
+                        showToast(res.message || 'İşlem başarısız.', 'error');
+                        return;
+                    }
+
+                    const r = res.data;
+                    if (id === 0) {
+                        const rowHtml = `
+                                    <tr id="role-row-${r.id}">
+                                        <td class="text-secondary">${r.id}</td>
+                                        <td><span class="badge border border-opacity-25 px-3 py-2 role-name-badge bg-info bg-opacity-10 text-info border-info">${escapeHtml(r.name)}</span></td>
+                                        <td><span class="badge bg-secondary bg-opacity-25 text-light role-user-count">0 kullanıcı</span></td>
+                                        <td><span class="badge bg-success bg-opacity-10 text-success border border-success border-opacity-25">Özel Rol</span></td>
+                                        <td class="text-end text-nowrap">
+                                            <button type="button" class="btn btn-outline-warning btn-sm me-1" onclick="openRoleUsersModal(${r.id})" title="Kullanıcı Yetkileri">
+                                                <i class="bi bi-people"></i>
+                                            </button>
+                                            <button type="button" class="btn btn-outline-info btn-sm me-1" onclick="openEditRoleModal(${r.id})" title="Düzenle">
+                                                <i class="bi bi-pencil"></i>
+                                            </button>
+                                            <button type="button" class="btn btn-outline-danger btn-sm" onclick="deleteRoleAjax(${r.id})" title="Sil">
+                                                <i class="bi bi-trash"></i>
+                                            </button>
+                                        </td>
+                                    </tr>`;
+                        $('#roleTableBody').append(rowHtml);
+                        $('#roleCountBadge').text($('#roleTableBody tr').length);
+                        showToast('Yeni rol eklendi.');
+                    } else {
+                        $('#role-row-' + r.id).find('.role-name-badge').text(r.name);
+                        showToast('Rol adı güncellendi.');
+                    }
+                    roleModal.hide();
+                },
+                error: function () {
+                    showToast('Sunucu hatası oluştu.', 'error');
+                }
+            });
+        }
+
+        function deleteRoleAjax(id) {
+            confirmDelete('Bu rolü silmek istediğinize emin misiniz?', function () {
+                $.ajax({
+                    url: '/AdminRole/DeleteAjax',
+                    type: 'POST',
+                    data: { id },
+                    success: function (res) {
+                        if (!res.success) {
+                            showToast(res.message || 'Rol silinemedi.', 'error');
+                            return;
+                        }
+                        $('#role-row-' + id).fadeOut(200, function () {
+                            $(this).remove();
+                            $('#roleCountBadge').text($('#roleTableBody tr').length);
+                        });
+                        showToast('Rol silindi.', 'warning');
+                    },
+                    error: function () {
+                        showToast('Sunucu hatası oluştu.', 'error');
+                    }
+                });
+            });
+        }
+
+        function openRoleUsersModal(roleId) {
+            $('#activeRoleId').val(roleId);
+            $('#roleUsersList').html('<div class="text-center text-secondary py-3">Yükleniyor...</div>');
+            roleUsersModal.show();
+
+            $.ajax({
+                url: '/AdminRole/GetRoleUsersAjax',
+                type: 'GET',
+                cache: false,
+                data: { roleId: roleId, _: Date.now() },
+                success: function (res) {
+                    if (!res.success) {
+                        showToast(res.message || 'Kullanıcılar yüklenemedi.', 'error');
+                        return;
+                    }
+
+                    $('#roleUsersModalTitle').text(`"${res.roleName}" Rolündeki Kullanıcılar`);
+                    let html = '';
+                    res.users.forEach(u => {
+                        const checked = u.inRole ? 'checked' : '';
+                        const disabled = u.isLockedSelfAdmin ? 'disabled' : '';
+                        html += `
+                                    <div class="list-group-item bg-dark text-light border-secondary d-flex justify-content-between align-items-center">
+                                        <div>
+                                            <div class="fw-semibold">${escapeHtml(u.fullName)}</div>
+                                            <small class="text-secondary">${escapeHtml(u.email)}</small>
+                                        </div>
+                                        <div class="form-check form-switch m-0">
+                                            <input class="form-check-input" type="checkbox" ${checked} ${disabled}
+                                                   onchange="toggleUserRole(${roleId}, ${u.id}, this)" />
+                                        </div>
+                                    </div>`;
+                    });
+
+                    $('#roleUsersList').html(html || '<div class="text-secondary text-center py-3">Kayıtlı kullanıcı yok.</div>');
+                },
+                error: function () {
+                    $('#roleUsersList').html('<div class="text-danger text-center py-3">Kullanıcı listesi alınamadı.</div>');
+                    showToast('Kullanıcılar yüklenirken sunucu hatası oluştu.', 'error');
+                }
+            });
+        }
+
+        function toggleUserRole(roleId, userId, checkbox) {
+            const $cb = $(checkbox);
+            const assign = $cb.is(':checked');
+            $cb.prop('disabled', true);
+
+            $.ajax({
+                url: '/AdminRole/ToggleUserRoleAjax',
+                type: 'POST',
+                data: { roleId: roleId, userId: userId, assign: assign },
+                success: function (res) {
+                    if (!res.success) {
+                        $cb.prop('checked', !assign);
+                        showToast(res.message || 'Yetki güncellenemedi.', 'error');
+                        return;
+                    }
+                    $('#role-row-' + roleId).find('.role-user-count').text(`${res.userCount} kullanıcı`);
+                    showToast(assign ? 'Rol kullanıcıya atandı.' : 'Rol kullanıcıdan kaldırıldı.');
+                },
+                error: function () {
+                    $cb.prop('checked', !assign);
+                    showToast('Sunucu ile bağlantı kurulurken hata oluştu.', 'error');
+                },
+                complete: function () {
+                    $cb.prop('disabled', false);
+                }
+            });
+        }
+    </script>
+}

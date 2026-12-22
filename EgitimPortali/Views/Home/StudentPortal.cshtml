@@ -1,74 +1,528 @@
-﻿@using System.Security.Claims
+﻿@model List<EgitimPortali.Models.Course>
 @{
-    Layout = null;
-    var userName = User.Identity?.Name ?? "Kullanıcı";
-    var userEmail = User.FindFirstValue(ClaimTypes.Email) ?? "";
-    var userRole = User.FindFirstValue(ClaimTypes.Role) ?? "Öğrenci";
+    ViewData["Title"] = "Öğrenci Portalı";
+    Layout = "~/Views/Shared/_Layout.cshtml";
+
+    var currentUser = ViewBag.CurrentUser as EgitimPortali.Models.AppUser;
+    var userRoles = ViewBag.UserRoles as IList<string> ?? new List<string>();
+    var categories = ViewBag.Categories as List<EgitimPortali.Models.Category> ?? new List<EgitimPortali.Models.Category>();
+    var enrollmentDates = ViewBag.EnrollmentDates as Dictionary<int, DateTime> ?? new Dictionary<int, DateTime>();
+    var enrollmentHistory = ViewBag.EnrollmentHistory as List<EgitimPortali.Models.CourseEnrollment>
+        ?? new List<EgitimPortali.Models.CourseEnrollment>();
+
+    var courseProgressMap = ViewBag.CourseProgressMap as Dictionary<int, int> ?? new Dictionary<int, int>();
+    var courseCompletedCounts = ViewBag.CourseCompletedLessonCounts as Dictionary<int, int> ?? new Dictionary<int, int>();
+
+    int totalLessons = ViewBag.TotalLessons != null ? (int)ViewBag.TotalLessons : 0;
+    int totalCompletedLessons = ViewBag.TotalCompletedLessons != null ? (int)ViewBag.TotalCompletedLessons : 0;
+    int completedCourseCount = ViewBag.CompletedCourseCount != null ? (int)ViewBag.CompletedCourseCount : 0;
+    int myReviewsCount = ViewBag.MyReviewsCount != null ? (int)ViewBag.MyReviewsCount : 0;
+    int availableCourseCount = ViewBag.AvailableCourseCount != null ? (int)ViewBag.AvailableCourseCount : 0;
+    decimal historyTotalSpent = enrollmentHistory.Sum(e => e.PaidPrice);
+
+    var displayName = !string.IsNullOrWhiteSpace(currentUser?.FullName)
+        ? currentUser.FullName
+        : (User.Identity?.Name ?? "Öğrenci");
+
+    var displayEmail = currentUser?.Email ?? User.Identity?.Name ?? "";
+
+    string FormatDuration(int minutes)
+    {
+        if (minutes <= 0) return "0 dk";
+        var hours = minutes / 60;
+        var mins = minutes % 60;
+        if (hours > 0 && mins > 0) return $"{hours} sa {mins} dk";
+        if (hours > 0) return $"{hours} sa";
+        return $"{mins} dk";
+    }
 }
-<!DOCTYPE html>
-<html lang="tr" data-bs-theme="dark">
-<head>
-    <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Öğrenci Portalı - Eğitim Portalı</title>
-    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet" />
-    <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet" />
+
+@section Styles {
     <style>
-            body {
-                background-color: #0f172a;
-                color: #e2e8f0;
-                min-height: 100vh;
-                display: flex;
-                align-items: center;
-                justify-content: center;
-                padding: 1rem;
+        .portal-banner {
+            background: radial-gradient(circle at top right, rgba(56, 189, 248, 0.16), transparent 45%), linear-gradient(135deg, #111827 0%, #1e293b 100%);
+            border: 1px solid #334155;
+            border-radius: 1rem;
+        }
+
+        .portal-avatar {
+            width: 64px;
+            height: 64px;
+            border-radius: 50%;
+            background: linear-gradient(135deg, #0284c7, #38bdf8);
+            color: #0f172a;
+            font-size: 1.6rem;
+            font-weight: 800;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            flex-shrink: 0;
+        }
+
+        .portal-stat-card {
+            background-color: #1e293b;
+            border: 1px solid #334155;
+            border-radius: 0.85rem;
+            padding: 1.15rem 1.25rem;
+        }
+
+        .filter-chip {
+            background-color: #111827;
+            border: 1px solid #334155;
+            color: #cbd5e1;
+            transition: all 0.2s ease;
+        }
+
+            .filter-chip:hover,
+            .filter-chip.active {
+                background-color: rgba(56, 189, 248, 0.15);
+                border-color: #38bdf8;
+                color: #38bdf8;
             }
 
-            .portal-card {
-                width: 100%;
-                max-width: 540px;
-                background-color: #1e293b;
-                border: 1px solid #334155;
-                border-radius: 1rem;
-                padding: 2.5rem;
-                box-shadow: 0 20px 45px rgba(0, 0, 0, 0.45);
+        .portal-course-desc {
+            display: -webkit-box;
+            -webkit-line-clamp: 2;
+            -webkit-box-orient: vertical;
+            overflow: hidden;
+            min-height: 2.6rem;
+        }
+
+        .portal-progress-track {
+            height: 7px;
+            background-color: #0f172a;
+            border-radius: 999px;
+            overflow: hidden;
+            border: 1px solid #263244;
+        }
+
+        .portal-progress-fill {
+            height: 100%;
+            background: linear-gradient(90deg, #0284c7, #38bdf8);
+            transition: width 0.3s ease;
+        }
+
+            .portal-progress-fill.done {
+                background: linear-gradient(90deg, #16a34a, #22c55e);
             }
     </style>
-</head>
-<body>
-    <div class="portal-card text-center">
-        <div class="d-inline-flex align-items-center justify-content-center rounded-circle bg-info bg-opacity-10 border border-info border-opacity-25 text-info mb-3"
-             style="width: 72px; height: 72px;">
-            <i class="bi bi-mortarboard-fill fs-1"></i>
-        </div>
+}
 
-        <h4 class="fw-bold mb-1">Hoş Geldiniz, @userName</h4>
-        <p class="text-secondary small mb-3">@userEmail</p>
+<section class="py-5">
+    <div class="container">
+        <!-- Hoş Geldin Kartı -->
+        <div class="portal-banner p-4 p-md-5 mb-4">
+            <div class="row align-items-center gy-4">
+                <div class="col-lg-7">
+                    <div class="d-flex align-items-center gap-3">
+                        <div class="portal-avatar">
+                            @(displayName.Length > 0 ? displayName.Substring(0, 1).ToUpper() : "Ö")
+                        </div>
+                        <div>
+                            <div class="d-flex flex-wrap align-items-center gap-2 mb-1">
+                                <h2 class="fw-bold text-white mb-0">Hoş geldin, @displayName</h2>
+                                @foreach (var role in userRoles)
+                                {
+                                    var roleBadgeClass = role == "Admin"
+                                        ? "bg-danger bg-opacity-10 text-danger border-danger"
+                                        : "bg-info bg-opacity-10 text-info border-info";
+                                    <span class="badge border border-opacity-25 @roleBadgeClass">@role</span>
+                                }
+                            </div>
+                            <div class="text-secondary small mb-2">
+                                <i class="bi bi-envelope me-1"></i> @displayEmail
+                            </div>
+                            <p class="text-secondary small mb-0">
+                                Kayıt olduğunuz kursları takip edebilir, ders ilerlemenizi izleyebilir ve %100 tamamladığınız kursların sertifikalarını alabilirsiniz.
+                            </p>
+                        </div>
+                    </div>
+                </div>
 
-        <div class="mb-4">
-            <span class="badge bg-info bg-opacity-10 text-info border border-info border-opacity-25 px-3 py-2">
-                <i class="bi bi-person-badge me-1"></i> Rol: @userRole
-            </span>
-        </div>
-
-        <div class="p-3 rounded-3 bg-black bg-opacity-25 border border-secondary border-opacity-25 text-start small text-secondary mb-4">
-            <div class="fw-semibold text-light mb-1">
-                <i class="bi bi-info-circle text-info me-1"></i> Kullanıcı Arayüzü Bilgilendirmesi
+                <div class="col-lg-5 text-lg-end">
+                    <div class="d-flex flex-wrap justify-content-lg-end gap-2">
+                        <button type="button" class="btn btn-outline-info btn-sm px-3"
+                                data-bs-toggle="modal" data-bs-target="#historyModal">
+                            <i class="bi bi-receipt-cutoff me-1"></i> İşlem Geçmişim
+                        </button>
+                        <a href="@Url.Action("Index", "Home")#kurslar" class="btn btn-outline-light btn-sm px-3">
+                            <i class="bi bi-compass me-1"></i> Yeni Kurs Keşfet
+                        </a>
+                        @if (User.IsInRole("Admin"))
+                        {
+                            <a asp-controller="Admin" asp-action="Index" class="btn btn-info text-dark fw-semibold btn-sm px-3">
+                                <i class="bi bi-speedometer2 me-1"></i> Yönetim Paneli
+                            </a>
+                        }
+                        <a asp-controller="Account" asp-action="Logout" class="btn btn-outline-danger btn-sm px-3">
+                            <i class="bi bi-box-arrow-right me-1"></i> Çıkış Yap
+                        </a>
+                    </div>
+                </div>
             </div>
-            Oturumunuz başarıyla doğrulandı. Kurs inceleme, derse katılma ve öğrenci ilerleme takibi ekranları <strong>Final Sürümü</strong> kapsamında aktif edilecektir.
         </div>
 
-        <div class="d-flex justify-content-center gap-2">
-            @if (User.IsInRole("Admin"))
-            {
-                <a asp-controller="Admin" asp-action="Index" class="btn btn-info text-dark fw-semibold btn-sm px-3">
-                    <i class="bi bi-speedometer2 me-1"></i> Yönetim Paneline Git
-                </a>
-            }
-            <a asp-controller="Account" asp-action="Logout" class="btn btn-outline-danger btn-sm px-4">
-                <i class="bi bi-box-arrow-right me-1"></i> Çıkış Yap
-            </a>
+        <!-- Özet İstatistikler -->
+        <div class="row g-3 mb-4">
+            <div class="col-6 col-lg-3">
+                <div class="portal-stat-card h-100">
+                    <div class="d-flex justify-content-between align-items-center mb-2">
+                        <span class="small text-secondary">Kayıtlı Kurslarım</span>
+                        <i class="bi bi-journal-check text-info fs-5"></i>
+                    </div>
+                    <div class="fs-3 fw-bold text-white">@Model.Count</div>
+                </div>
+            </div>
+            <div class="col-6 col-lg-3">
+                <div class="portal-stat-card h-100">
+                    <div class="d-flex justify-content-between align-items-center mb-2">
+                        <span class="small text-secondary">Tamamlanan Ders</span>
+                        <i class="bi bi-check2-circle text-success fs-5"></i>
+                    </div>
+                    <div class="fs-3 fw-bold text-white">
+                        @totalCompletedLessons <span class="fs-6 text-secondary fw-normal">/ @totalLessons</span>
+                    </div>
+                </div>
+            </div>
+            <div class="col-6 col-lg-3">
+                <div class="portal-stat-card h-100">
+                    <div class="d-flex justify-content-between align-items-center mb-2">
+                        <span class="small text-secondary">Kazanılan Sertifika</span>
+                        <i class="bi bi-award-fill text-warning fs-5"></i>
+                    </div>
+                    <div class="fs-3 fw-bold text-warning">@completedCourseCount</div>
+                </div>
+            </div>
+            <div class="col-6 col-lg-3">
+                <div class="portal-stat-card h-100">
+                    <div class="d-flex justify-content-between align-items-center mb-2">
+                        <span class="small text-secondary">Değerlendirmelerim</span>
+                        <i class="bi bi-star-fill text-info fs-5"></i>
+                    </div>
+                    <div class="fs-3 fw-bold text-white">@myReviewsCount</div>
+                </div>
+            </div>
+        </div>
+
+        @if (Model.Any())
+        {
+            <!-- Canlı Arama ve Kategori Filtresi -->
+            <div class="card card-dark p-3 p-md-4 mb-4">
+                <div class="row g-3 align-items-center">
+                    <div class="col-lg-5">
+                        <div class="input-group">
+                            <span class="input-group-text bg-dark border-secondary text-secondary">
+                                <i class="bi bi-search"></i>
+                            </span>
+                            <input type="text" id="portalSearchInput"
+                                   class="form-control bg-dark border-secondary text-light"
+                                   placeholder="Kayıtlı kurslarımda ara..."
+                                   oninput="filterPortalCourses()" />
+                        </div>
+                    </div>
+                    <div class="col-lg-7">
+                        <div class="d-flex flex-wrap gap-2 justify-content-lg-end" id="portalCategoryChips">
+                            <button type="button" class="btn btn-sm rounded-pill px-3 filter-chip active"
+                                    data-cat-id="all" onclick="selectPortalCategory('all', this)">
+                                Tümü
+                            </button>
+                            @foreach (var cat in categories)
+                            {
+                                <button type="button" class="btn btn-sm rounded-pill px-3 filter-chip"
+                                        data-cat-id="@cat.Id" onclick="selectPortalCategory('@cat.Id', this)">
+                                    @cat.Name
+                                </button>
+                            }
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Kayıtlı Kurslarım Listesi -->
+            <div class="d-flex justify-content-between align-items-center mb-3">
+                <h4 class="fw-bold text-white mb-0">
+                    Kayıtlı Kurslarım
+                    <span id="visibleCourseCount" class="badge bg-info bg-opacity-10 text-info border border-info border-opacity-25 ms-2 fs-6">@Model.Count</span>
+                </h4>
+            </div>
+
+            <div class="row row-cols-1 row-cols-md-2 row-cols-lg-3 g-4" id="portalCourseGrid">
+                @foreach (var course in Model)
+                {
+                    var lessonCount = course.Lessons?.Count ?? 0;
+                    var courseMinutes = course.Lessons?.Sum(l => l.DurationMinutes) ?? 0;
+                    var hasDate = enrollmentDates.TryGetValue(course.Id, out var enrolledDate);
+                    var progressPct = courseProgressMap.TryGetValue(course.Id, out var p) ? p : 0;
+                    var completedInCourse = courseCompletedCounts.TryGetValue(course.Id, out var comp) ? comp : 0;
+                    var isCompleted = lessonCount > 0 && completedInCourse >= lessonCount;
+
+                    var levelClass = course.Level switch
+                    {
+                        "İleri" => "bg-danger bg-opacity-75 text-white",
+                        "Orta" => "bg-warning text-dark",
+                        _ => "bg-success bg-opacity-75 text-white"
+                    };
+
+                    <div class="col portal-course-item"
+                         data-category-id="@course.CategoryId"
+                         data-search="@($"{course.Title} {course.InstructorName} {course.Category?.Name}".ToLowerInvariant())">
+                        <div class="course-card h-100 d-flex flex-column">
+                            <a asp-controller="Home" asp-action="CourseDetail" asp-route-id="@course.Id"
+                               class="d-block position-relative text-decoration-none"
+                               style="height: 175px; background: linear-gradient(135deg, #0f172a, #0c4a6e); overflow: hidden;">
+                                @if (!string.IsNullOrWhiteSpace(course.ImageUrl))
+                                {
+                                    <img src="@course.ImageUrl" alt="@course.Title" class="w-100 h-100" style="object-fit: cover;" />
+                                }
+                                else
+                                {
+                                    <div class="w-100 h-100 d-flex align-items-center justify-content-center text-info opacity-75">
+                                        <i class="bi bi-mortarboard display-4"></i>
+                                    </div>
+                                }
+
+                                <div class="position-absolute top-0 start-0 p-2 d-flex gap-1 flex-wrap">
+                                    @if (course.Category != null)
+                                    {
+                                        <span class="badge bg-dark bg-opacity-75 text-info border border-info border-opacity-25">
+                                            @course.Category.Name
+                                        </span>
+                                    }
+                                    <span class="badge @levelClass">@course.Level</span>
+                                </div>
+
+                                <div class="position-absolute top-0 end-0 p-2">
+                                    @if (isCompleted)
+                                    {
+                                        <span class="badge bg-warning text-dark shadow-sm fw-semibold">
+                                            <i class="bi bi-award-fill me-1"></i>Tamamlandı
+                                        </span>
+                                    }
+                                    else
+                                    {
+                                        <span class="badge bg-success text-white shadow-sm">
+                                            <i class="bi bi-check-circle-fill me-1"></i>Kayıtlı
+                                        </span>
+                                    }
+                                </div>
+                            </a>
+
+                            <div class="p-3 p-md-4 d-flex flex-column flex-grow-1">
+                                <h5 class="fw-semibold mb-2">
+                                    <a asp-controller="Home" asp-action="CourseDetail" asp-route-id="@course.Id"
+                                       class="text-light text-decoration-none">
+                                        @course.Title
+                                    </a>
+                                </h5>
+
+                                <p class="text-secondary small portal-course-desc mb-3">
+                                    @(string.IsNullOrWhiteSpace(course.Description)
+                                        ? "Ders içeriklerine ve video anlatımlarına hemen başlayabilirsiniz."
+                                        : course.Description)
+                                </p>
+
+                                <div class="d-flex justify-content-between align-items-center text-secondary small mb-2">
+                                    <span><i class="bi bi-person-badge text-info me-1"></i> @course.InstructorName</span>
+                                    @if (hasDate)
+                                    {
+                                        <span title="Kayıt Tarihi"><i class="bi bi-calendar-check text-success me-1"></i>@enrolledDate.ToString("dd.MM.yyyy")</span>
+                                    }
+                                </div>
+
+                                <!-- Kurs İlerleme Çubuğu -->
+                                <div class="py-2 mb-3">
+                                    <div class="d-flex justify-content-between align-items-center small mb-1">
+                                        <span class="text-secondary">
+                                            İlerleme (@completedInCourse / @lessonCount ders)
+                                        </span>
+                                        <strong class="@(isCompleted ? "text-success" : "text-info")">%@progressPct</strong>
+                                    </div>
+                                    <div class="portal-progress-track">
+                                        <div class="portal-progress-fill @(isCompleted ? "done" : "")" style="width: @progressPct%;"></div>
+                                    </div>
+                                </div>
+
+                                <div class="d-flex justify-content-between text-secondary small py-2 border-top border-secondary border-opacity-25 mb-3">
+                                    <span><i class="bi bi-play-circle text-info me-1"></i> @lessonCount ders</span>
+                                    <span><i class="bi bi-clock text-warning me-1"></i> @FormatDuration(courseMinutes)</span>
+                                </div>
+
+                                <div class="mt-auto d-flex gap-2">
+                                    <a asp-controller="Home" asp-action="CourseDetail" asp-route-id="@course.Id"
+                                       class="btn btn-info text-dark fw-semibold btn-sm flex-grow-1">
+                                        <i class="bi bi-play-fill me-1"></i>
+                                        @(isCompleted ? "Tekrar İzle" : (completedInCourse > 0 ? "Devam Et" : "Başla"))
+                                    </a>
+
+                                    @if (isCompleted)
+                                    {
+                                        <a asp-controller="Home" asp-action="Certificate" asp-route-courseId="@course.Id"
+                                           class="btn btn-success btn-sm fw-semibold" title="Başarı Sertifikanı Görüntüle">
+                                            <i class="bi bi-award-fill"></i>
+                                        </a>
+                                    }
+
+                                    <a href="@Url.Action("CourseDetail", "Home", new { id = course.Id })#degerlendirmeler"
+                                       class="btn btn-outline-warning btn-sm" title="Kursu Puanla / Yorum Yap">
+                                        <i class="bi bi-star"></i>
+                                    </a>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                }
+            </div>
+
+            <div id="portalNoResult" class="card card-dark p-5 text-center d-none mt-3">
+                <i class="bi bi-search display-5 text-secondary mb-2"></i>
+                <h6 class="text-light fw-semibold">Aramanızla eşleşen kayıtlı kurs bulunamadı</h6>
+                <small class="text-secondary">Farklı bir anahtar kelime veya kategori seçerek tekrar deneyin.</small>
+            </div>
+        }
+        else
+        {
+            <div class="card card-dark p-5 text-center">
+                <i class="bi bi-bag-plus display-4 text-info mb-3"></i>
+                <h5 class="text-white fw-bold mb-2">Henüz kayıtlı bir kursunuz bulunmuyor</h5>
+                <p class="text-secondary small mb-4 mx-auto" style="max-width: 520px;">
+                    Şu anda katalogda <strong>@availableCourseCount</strong> adet yayında kurs bulunuyor. Ücretsiz kurslara tek tıkla kayıt olabilir veya ücretli kursları satın alarak tüm derslerin kilidini açabilirsiniz.
+                </p>
+                <div>
+                    <a href="@Url.Action("Index", "Home")#kurslar" class="btn btn-info text-dark fw-semibold px-4">
+                        <i class="bi bi-compass me-1"></i> Kurs Kataloğunu Keşfet
+                    </a>
+                </div>
+            </div>
+        }
+    </div>
+</section>
+
+<!-- Kayıt ve Harcama Geçmişi Modalı -->
+<div class="modal fade" id="historyModal" tabindex="-1" aria-labelledby="historyModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
+        <div class="modal-content bg-dark border border-secondary">
+            <div class="modal-header border-secondary border-opacity-50">
+                <h5 class="modal-title fw-bold text-white" id="historyModalLabel">
+                    <i class="bi bi-receipt-cutoff text-info me-2"></i>Kayıt ve İşlem Geçmişim
+                </h5>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Kapat"></button>
+            </div>
+            <div class="modal-body">
+                @if (enrollmentHistory.Any())
+                {
+                    <div class="table-responsive">
+                        <table class="table table-dark table-hover align-middle mb-0">
+                            <thead class="small text-secondary border-secondary">
+                                <tr>
+                                    <th>Kurs</th>
+                                    <th>Kategori</th>
+                                    <th>İşlem Tarihi</th>
+                                    <th>Tür</th>
+                                    <th class="text-end">Tutar</th>
+                                </tr>
+                            </thead>
+                            <tbody class="small">
+                                @foreach (var item in enrollmentHistory)
+                                {
+                                    var isPaid = item.PaidPrice > 0;
+                                    <tr>
+                                        <td>
+                                            @if (item.Course != null)
+                                            {
+                                                <a asp-controller="Home" asp-action="CourseDetail" asp-route-id="@item.CourseId"
+                                                   class="text-light text-decoration-none fw-semibold">
+                                                    @item.Course.Title
+                                                </a>
+                                            }
+                                            else
+                                            {
+                                                <span class="text-secondary">Silinmiş Kurs (#@item.CourseId)</span>
+                                            }
+                                        </td>
+                                        <td class="text-secondary">@(item.Course?.Category?.Name ?? "-")</td>
+                                        <td class="text-secondary">@item.EnrolledDate.ToString("dd.MM.yyyy HH:mm")</td>
+                                        <td>
+                                            @if (isPaid)
+                                            {
+                                                <span class="badge bg-info bg-opacity-10 text-info border border-info border-opacity-25">
+                                                    Satın Alma
+                                                </span>
+                                            }
+                                            else
+                                            {
+                                                <span class="badge bg-success bg-opacity-10 text-success border border-success border-opacity-25">
+                                                    Ücretsiz Kayıt
+                                                </span>
+                                            }
+                                        </td>
+                                        <td class="text-end fw-semibold @(isPaid ? "text-white" : "text-success")">
+                                            @(isPaid ? $"₺{item.PaidPrice:N2}" : "Ücretsiz")
+                                        </td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                }
+                else
+                {
+                    <div class="text-center py-5 text-secondary">
+                        <i class="bi bi-clock-history display-5 d-block mb-2"></i>
+                        <p class="mb-0">Henüz herhangi bir kurs kaydınız veya satın alma işleminiz bulunmuyor.</p>
+                    </div>
+                }
+            </div>
+            <div class="modal-footer border-secondary border-opacity-50 justify-content-between">
+                <div class="small text-secondary">
+                    Toplam <strong class="text-light">@enrollmentHistory.Count</strong> işlem
+                    @if (historyTotalSpent > 0)
+                    {
+                        <span> • Toplam Ödeme: <strong class="text-info">₺@historyTotalSpent.ToString("N2")</strong></span>
+                    }
+                </div>
+                <button type="button" class="btn btn-outline-light btn-sm px-3" data-bs-dismiss="modal">Kapat</button>
+            </div>
         </div>
     </div>
-</body>
-</html>
+</div>
+
+@section Scripts {
+    <script>
+        let selectedPortalCat = 'all';
+
+        function selectPortalCategory(catId, btn) {
+            selectedPortalCat = String(catId);
+            $('#portalCategoryChips .filter-chip').removeClass('active');
+            $(btn).addClass('active');
+            filterPortalCourses();
+        }
+
+        function filterPortalCourses() {
+            const term = ($('#portalSearchInput').val() || '').trim().toLowerCase();
+            let visibleCount = 0;
+
+            $('#portalCourseGrid .portal-course-item').each(function () {
+                const $item = $(this);
+                const itemCat = String($item.data('category-id'));
+                const searchText = String($item.data('search') || '');
+
+                const matchesCat = selectedPortalCat === 'all' || itemCat === selectedPortalCat;
+                const matchesTerm = !term || searchText.includes(term);
+
+                if (matchesCat && matchesTerm) {
+                    $item.removeClass('d-none');
+                    visibleCount++;
+                } else {
+                    $item.addClass('d-none');
+                }
+            });
+
+            $('#visibleCourseCount').text(visibleCount);
+            if (visibleCount === 0) {
+                $('#portalNoResult').removeClass('d-none');
+            } else {
+                $('#portalNoResult').addClass('d-none');
+            }
+        }
+    </script>
+}

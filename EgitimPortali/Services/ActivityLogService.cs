@@ -1,5 +1,7 @@
-﻿using EgitimPortali.Models;
+﻿using EgitimPortali.Hubs;
+using EgitimPortali.Models;
 using EgitimPortali.Repositories;
+using Microsoft.AspNetCore.SignalR;
 
 namespace EgitimPortali.Services
 {
@@ -7,13 +9,16 @@ namespace EgitimPortali.Services
     {
         private readonly IGenericRepository<ActivityLog> _logRepository;
         private readonly IHttpContextAccessor _httpContextAccessor;
+        private readonly IHubContext<AdminNotificationHub> _hubContext;
 
         public ActivityLogService(
             IGenericRepository<ActivityLog> logRepository,
-            IHttpContextAccessor httpContextAccessor)
+            IHttpContextAccessor httpContextAccessor,
+            IHubContext<AdminNotificationHub> hubContext)
         {
             _logRepository = logRepository;
             _httpContextAccessor = httpContextAccessor;
+            _hubContext = hubContext;
         }
 
         public async Task LogAsync(string module, string actionType, string description, string? userName = null)
@@ -32,6 +37,23 @@ namespace EgitimPortali.Services
             };
 
             await _logRepository.AddAsync(log);
+
+            try
+            {
+                await _hubContext.Clients.All.SendAsync("ReceiveAdminNotification", new
+                {
+                    id = log.Id,
+                    userName = log.UserName,
+                    module = log.Module,
+                    actionType = log.ActionType,
+                    description = log.Description,
+                    createdDate = log.CreatedDate.ToString("HH:mm:ss")
+                });
+            }
+            catch
+            {
+                // SignalR yayınında geçici sorun olsa bile log kaydını bozma
+            }
         }
 
         public async Task<List<ActivityLog>> GetLogsAsync(string? module = null, string? actionType = null, string? search = null)

@@ -1,0 +1,289 @@
+﻿@model List<EgitimPortali.Models.CourseReview>
+@{
+    ViewData["Title"] = "Değerlendirmeler";
+    Layout = "~/Views/Shared/_AdminLayout.cshtml";
+
+    var courses = ViewBag.Courses as List<EgitimPortali.Models.Course> ?? new List<EgitimPortali.Models.Course>();
+
+    int totalReviews = ViewBag.TotalReviews != null ? (int)ViewBag.TotalReviews : Model.Count;
+    double averageRating = ViewBag.AverageRating != null ? (double)ViewBag.AverageRating : 0.0;
+    int fiveStarCount = ViewBag.FiveStarCount != null ? (int)ViewBag.FiveStarCount : 0;
+    int lowRatingCount = ViewBag.LowRatingCount != null ? (int)ViewBag.LowRatingCount : 0;
+
+    int? selectedCourseId = ViewBag.SelectedCourseId as int?;
+    int? selectedRating = ViewBag.SelectedRating as int?;
+    string search = ViewBag.Search as string ?? "";
+
+    bool hasActiveFilter = selectedCourseId.HasValue
+        || selectedRating.HasValue
+        || !string.IsNullOrWhiteSpace(search);
+}
+
+<!-- Üst Başlık ve Hızlı Geçiş -->
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4">
+    <div>
+        <h4 class="fw-bold text-white mb-1">Kurs Değerlendirmeleri &amp; Yorumlar</h4>
+        <p class="text-secondary small mb-0">
+            Öğrencilerin kurslara verdiği puanları ve yazdığı yorumları inceleyin, uygunsuz içerikleri kaldırın.
+        </p>
+    </div>
+
+    <div>
+        <a asp-controller="AdminEnrollment" asp-action="Index" class="btn btn-outline-info btn-sm px-3">
+            <i class="bi bi-bag-check me-1"></i> Kayıtlar &amp; Satışlar
+        </a>
+    </div>
+</div>
+
+<!-- SignalR Canlı Yeni Değerlendirme Uyarısı -->
+<div id="liveReviewBanner" class="alert alert-warning bg-warning bg-opacity-10 border border-warning border-opacity-25 text-warning d-none align-items-center justify-content-between mb-4">
+    <div>
+        <i class="bi bi-star-fill me-2"></i>
+        <span id="liveReviewBannerText">Yeni bir kurs değerlendirmesi yapıldı.</span>
+    </div>
+    <button type="button" class="btn btn-warning text-dark fw-semibold btn-sm" onclick="window.location.reload()">
+        <i class="bi bi-arrow-clockwise me-1"></i> Listeyi Yenile
+    </button>
+</div>
+
+<!-- Özet İstatistik Kartları -->
+<div class="row g-3 mb-4">
+    <div class="col-6 col-xl-3">
+        <div class="card card-dark p-3 h-100">
+            <div class="d-flex justify-content-between align-items-center mb-2">
+                <span class="small text-secondary">Toplam Değerlendirme</span>
+                <i class="bi bi-chat-square-text text-info fs-5"></i>
+            </div>
+            <div class="fs-3 fw-bold text-white">@totalReviews</div>
+            <small class="text-secondary">Tüm kurslar genelinde</small>
+        </div>
+    </div>
+
+    <div class="col-6 col-xl-3">
+        <div class="card card-dark p-3 h-100">
+            <div class="d-flex justify-content-between align-items-center mb-2">
+                <span class="small text-secondary">Genel Ortalama</span>
+                <i class="bi bi-star-half text-warning fs-5"></i>
+            </div>
+            <div class="fs-3 fw-bold text-warning">
+                @(totalReviews > 0 ? averageRating.ToString("0.0") : "0.0")
+                <span class="fs-6 text-secondary fw-normal">/ 5</span>
+            </div>
+            <small class="text-secondary">Platform memnuniyeti</small>
+        </div>
+    </div>
+
+    <div class="col-6 col-xl-3">
+        <div class="card card-dark p-3 h-100">
+            <div class="d-flex justify-content-between align-items-center mb-2">
+                <span class="small text-secondary">5 Yıldızlı Yorum</span>
+                <i class="bi bi-award text-success fs-5"></i>
+            </div>
+            <div class="fs-3 fw-bold text-success">@fiveStarCount</div>
+            <small class="text-secondary">En yüksek memnuniyet</small>
+        </div>
+    </div>
+
+    <div class="col-6 col-xl-3">
+        <div class="card card-dark p-3 h-100">
+            <div class="d-flex justify-content-between align-items-center mb-2">
+                <span class="small text-secondary">Düşük Puan (1-2 ★)</span>
+                <i class="bi bi-exclamation-triangle text-danger fs-5"></i>
+            </div>
+            <div class="fs-3 fw-bold text-danger">@lowRatingCount</div>
+            <small class="text-secondary">İncelenmesi önerilenler</small>
+        </div>
+    </div>
+</div>
+
+<!-- Filtreleme Paneli -->
+<div class="card card-dark p-3 mb-4">
+    <form method="get" asp-controller="AdminEnrollment" asp-action="Reviews" class="row g-2 align-items-end">
+        <div class="col-md-4">
+            <label class="form-label small text-secondary mb-1">Arama</label>
+            <input type="text" name="search" value="@search"
+                   class="form-control form-control-sm bg-dark border-secondary text-light"
+                   placeholder="Öğrenci, kurs veya yorum içeriği..." />
+        </div>
+
+        <div class="col-md-4">
+            <label class="form-label small text-secondary mb-1">Kurs</label>
+            <select name="courseId" class="form-select form-select-sm bg-dark border-secondary text-light">
+                <option value="">Tüm Kurslar</option>
+                @foreach (var c in courses)
+                {
+                    <option value="@c.Id" selected="@(selectedCourseId == c.Id)">@c.Title</option>
+                }
+            </select>
+        </div>
+
+        <div class="col-md-2">
+            <label class="form-label small text-secondary mb-1">Puan</label>
+            <select name="rating" class="form-select form-select-sm bg-dark border-secondary text-light">
+                <option value="">Tüm Puanlar</option>
+                @for (int r = 5; r >= 1; r--)
+                {
+                    <option value="@r" selected="@(selectedRating == r)">@r Yıldız</option>
+                }
+            </select>
+        </div>
+
+        <div class="col-md-2 d-flex gap-2">
+            <button type="submit" class="btn btn-info text-dark fw-semibold btn-sm flex-grow-1">
+                <i class="bi bi-funnel me-1"></i> Filtrele
+            </button>
+            @if (hasActiveFilter)
+            {
+                <a asp-controller="AdminEnrollment" asp-action="Reviews" class="btn btn-outline-secondary btn-sm" title="Filtreleri Temizle">
+                    <i class="bi bi-x-lg"></i>
+                </a>
+            }
+        </div>
+    </form>
+</div>
+
+<!-- Değerlendirmeler Tablosu -->
+<div class="card card-dark overflow-hidden">
+    <div class="px-4 py-3 border-bottom border-secondary border-opacity-25 d-flex justify-content-between align-items-center">
+        <span class="fw-semibold text-white">
+            Değerlendirme Listesi
+            <span class="badge bg-info bg-opacity-10 text-info border border-info border-opacity-25 ms-2">@Model.Count</span>
+        </span>
+    </div>
+
+    @if (Model.Any())
+    {
+        <div class="table-responsive">
+            <table class="table table-dark table-dark-custom table-hover align-middle mb-0">
+                <thead class="small text-secondary border-bottom border-secondary">
+                    <tr>
+                        <th class="ps-4">Öğrenci</th>
+                        <th>Kurs</th>
+                        <th>Puan</th>
+                        <th style="min-width: 280px;">Yorum</th>
+                        <th>Tarih</th>
+                        <th class="text-end pe-4">İşlem</th>
+                    </tr>
+                </thead>
+                <tbody class="small">
+                    @foreach (var item in Model)
+                    {
+                        var studentName = !string.IsNullOrWhiteSpace(item.User?.FullName)
+                            ? item.User.FullName
+                            : (item.User?.UserName ?? $"Kullanıcı #{item.UserId}");
+                        var studentEmail = item.User?.Email ?? "-";
+                        var displayDate = item.UpdatedDate ?? item.CreatedDate;
+
+                        var ratingBadgeClass = item.Rating >= 4
+                            ? "bg-success bg-opacity-10 text-success border-success"
+                            : (item.Rating == 3
+                                ? "bg-warning bg-opacity-10 text-warning border-warning"
+                                : "bg-danger bg-opacity-10 text-danger border-danger");
+
+                        <tr id="review-row-@item.Id">
+                            <td class="ps-4">
+                                <div class="fw-semibold text-white">@studentName</div>
+                                <div class="text-secondary" style="font-size: 0.78rem;">@studentEmail</div>
+                            </td>
+                            <td>
+                                @if (item.Course != null)
+                                {
+                                    <a href="@Url.Action("CourseDetail", "Home", new { id = item.CourseId })#degerlendirmeler"
+                                       target="_blank" class="text-light text-decoration-none fw-semibold">
+                                        @item.Course.Title
+                                        <i class="bi bi-box-arrow-up-right text-info ms-1" style="font-size: 0.72rem;"></i>
+                                    </a>
+                                }
+                                else
+                                {
+                                    <span class="text-secondary">Silinmiş Kurs (#@item.CourseId)</span>
+                                }
+                            </td>
+                            <td>
+                                <div class="d-flex flex-column gap-1">
+                                    <span class="text-warning text-nowrap">
+                                        @for (int s = 1; s <= 5; s++)
+                                        {
+                                            <i class="bi @(s <= item.Rating ? "bi-star-fill" : "bi-star text-secondary")"></i>
+                                        }
+                                    </span>
+                                    <span class="badge border border-opacity-25 @ratingBadgeClass align-self-start">
+                                        @item.Rating / 5
+                                    </span>
+                                </div>
+                            </td>
+                            <td>
+                                @if (!string.IsNullOrWhiteSpace(item.Comment))
+                                {
+                                    <div class="text-light" style="white-space: pre-line; max-width: 420px; line-height: 1.5;">
+                                        @item.Comment
+                                    </div>
+                                }
+                                else
+                                {
+                                    <span class="text-secondary fst-italic">Yorum yazılmadı (sadece puan)</span>
+                                }
+                            </td>
+                            <td class="text-secondary text-nowrap">
+                                <div>@displayDate.ToString("dd.MM.yyyy HH:mm")</div>
+                                @if (item.UpdatedDate.HasValue)
+                                {
+                                    <span class="badge bg-secondary bg-opacity-25 text-secondary mt-1">Düzenlendi</span>
+                                }
+                            </td>
+                            <td class="text-end pe-4">
+                                <button type="button" class="btn btn-outline-danger btn-sm"
+                                        onclick="deleteReviewAdmin(@item.Id, '@(studentName.Replace("'", "\\'"))')"
+                                        title="Değerlendirmeyi Sil">
+                                    <i class="bi bi-trash me-1"></i> Sil
+                                </button>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+    else
+    {
+        <div class="p-5 text-center text-secondary">
+            <i class="bi bi-chat-square-dots display-5 d-block mb-2"></i>
+            <h6 class="text-light fw-semibold">Gösterilecek değerlendirme bulunamadı</h6>
+            <p class="small mb-0">Öğrenciler kayıtlı oldukları kursları puanlayıp yorum yaptıkça burada listelenecektir.</p>
+        </div>
+    }
+</div>
+
+@section Scripts {
+    <script>
+        function deleteReviewAdmin(id, studentName) {
+            confirmDelete(`'${studentName}' kullanıcısına ait bu değerlendirme kalıcı olarak silinsin mi?`, function () {
+                $.ajax({
+                    url: '/AdminEnrollment/DeleteReviewAjax',
+                    type: 'POST',
+                    data: { id: id },
+                    success: function (res) {
+                        if (res.success) {
+                            showToast(res.message, 'success');
+                            setTimeout(() => window.location.reload(), 600);
+                        } else {
+                            showToast(res.message || 'Değerlendirme silinemedi.', 'error');
+                        }
+                    },
+                    error: function () {
+                        showToast('Silme işlemi sırasında bir hata oluştu.', 'error');
+                    }
+                });
+            });
+        }
+
+        // SignalR üzerinden yeni değerlendirme gelirse sayfada canlı uyarı göster
+        window.addEventListener('adminSignalRNotification', function (e) {
+            const data = e.detail;
+            if (data && data.module === 'Değerlendirme') {
+                $('#liveReviewBannerText').text(`${data.actionType}: ${data.description}`);
+                $('#liveReviewBanner').removeClass('d-none').addClass('d-flex');
+            }
+        });
+    </script>
+}

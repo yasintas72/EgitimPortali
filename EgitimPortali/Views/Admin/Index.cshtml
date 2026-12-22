@@ -9,16 +9,85 @@
     var durationText = hours > 0 ? $"{hours} sa {mins} dk" : $"{mins} dk";
 }
 
-<!-- İstatistik Kartları -->
+<!-- SignalR Canlı Güncelleme Uyarı Şeridi -->
+<div id="dashboardLiveBanner" class="alert alert-info bg-info bg-opacity-10 border border-info border-opacity-25 text-info d-none align-items-center justify-content-between mb-4">
+    <div>
+        <i class="bi bi-lightning-charge-fill me-2"></i>
+        <span id="dashboardLiveBannerText">Platformda yeni bir işlem gerçekleşti.</span>
+    </div>
+    <button type="button" class="btn btn-info text-dark fw-semibold btn-sm" onclick="window.location.reload()">
+        <i class="bi bi-arrow-clockwise me-1"></i> Paneli Güncelle
+    </button>
+</div>
+
+<!-- 1. Satır: Satış, Kayıt, Memnuniyet & Sertifika KPI Kartları -->
+<div class="row g-3 mb-3">
+    <div class="col-xl-3 col-sm-6">
+        <div class="card card-dark p-3 h-100 border-success border-opacity-25">
+            <div class="d-flex justify-content-between align-items-start">
+                <div>
+                    <div class="text-secondary small">Toplam Satış Geliri</div>
+                    <h3 class="fw-bold text-success mb-1 mt-1">₺@Model.TotalRevenue.ToString("N2")</h3>
+                    <small class="text-secondary">@Model.PaidSalesCount ücretli satış</small>
+                </div>
+                <i class="bi bi-cash-coin fs-1 text-success opacity-75"></i>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-xl-3 col-sm-6">
+        <div class="card card-dark p-3 h-100 border-info border-opacity-25">
+            <div class="d-flex justify-content-between align-items-start">
+                <div>
+                    <div class="text-secondary small">Toplam Kurs Kaydı</div>
+                    <h3 class="fw-bold text-white mb-1 mt-1">@Model.TotalEnrollments</h3>
+                    <small class="text-secondary">@Model.UniqueEnrolledStudents aktif öğrenci • @Model.FreeEnrollmentsCount ücretsiz</small>
+                </div>
+                <i class="bi bi-bag-check fs-1 text-info opacity-75"></i>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-xl-3 col-sm-6">
+        <div class="card card-dark p-3 h-100 border-warning border-opacity-25">
+            <div class="d-flex justify-content-between align-items-start">
+                <div>
+                    <div class="text-secondary small">Platform Puanı</div>
+                    <h3 class="fw-bold text-warning mb-1 mt-1">
+                        @(Model.TotalReviews > 0 ? Model.AveragePlatformRating.ToString("0.0") : "0.0")
+                        <span class="fs-6 text-secondary fw-normal">/ 5</span>
+                    </h3>
+                    <small class="text-secondary">@Model.TotalReviews öğrenci değerlendirmesi</small>
+                </div>
+                <i class="bi bi-star-half fs-1 text-warning opacity-75"></i>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-xl-3 col-sm-6">
+        <div class="card card-dark p-3 h-100">
+            <div class="d-flex justify-content-between align-items-start">
+                <div>
+                    <div class="text-secondary small">Kazanılan Sertifika</div>
+                    <h3 class="fw-bold text-white mb-1 mt-1">@Model.CompletedCourseCount</h3>
+                    <small class="text-secondary">%100 tamamlanan eğitim</small>
+                </div>
+                <i class="bi bi-award-fill fs-1 text-warning opacity-75"></i>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- 2. Satır: İçerik ve Kullanıcı Özeti -->
 <div class="row g-3 mb-4">
     <div class="col-xl col-md-4 col-sm-6">
         <div class="card card-dark p-3 h-100">
             <div class="d-flex justify-content-between align-items-center">
                 <div>
-                    <div class="text-secondary small">Toplam Kategori</div>
-                    <h2 class="fw-bold mb-0 mt-1">@Model.TotalCategories</h2>
+                    <div class="text-secondary small">Toplam Kullanıcı</div>
+                    <h4 class="fw-bold mb-0 mt-1">@Model.TotalUsers</h4>
                 </div>
-                <i class="bi bi-tags fs-1 text-info opacity-75"></i>
+                <i class="bi bi-people fs-2 text-info opacity-75"></i>
             </div>
         </div>
     </div>
@@ -27,10 +96,10 @@
         <div class="card card-dark p-3 h-100">
             <div class="d-flex justify-content-between align-items-center">
                 <div>
-                    <div class="text-secondary small">Toplam Kurs</div>
-                    <h2 class="fw-bold mb-0 mt-1">@Model.TotalCourses</h2>
+                    <div class="text-secondary small">Kategoriler</div>
+                    <h4 class="fw-bold mb-0 mt-1">@Model.TotalCategories</h4>
                 </div>
-                <i class="bi bi-journal-bookmark fs-1 text-primary opacity-75"></i>
+                <i class="bi bi-tags fs-2 text-primary opacity-75"></i>
             </div>
         </div>
     </div>
@@ -39,10 +108,13 @@
         <div class="card card-dark p-3 h-100">
             <div class="d-flex justify-content-between align-items-center">
                 <div>
-                    <div class="text-secondary small">Yayındaki Kurs</div>
-                    <h2 class="fw-bold mb-0 mt-1">@Model.PublishedCourses</h2>
+                    <div class="text-secondary small">Kurs (Yayında)</div>
+                    <h4 class="fw-bold mb-0 mt-1">
+                        @Model.TotalCourses
+                        <span class="fs-6 text-success fw-normal">(@Model.PublishedCourses)</span>
+                    </h4>
                 </div>
-                <i class="bi bi-broadcast fs-1 text-success opacity-75"></i>
+                <i class="bi bi-journal-bookmark fs-2 text-success opacity-75"></i>
             </div>
         </div>
     </div>
@@ -52,9 +124,9 @@
             <div class="d-flex justify-content-between align-items-center">
                 <div>
                     <div class="text-secondary small">Toplam Ders</div>
-                    <h2 class="fw-bold mb-0 mt-1">@Model.TotalLessons</h2>
+                    <h4 class="fw-bold mb-0 mt-1">@Model.TotalLessons</h4>
                 </div>
-                <i class="bi bi-play-btn fs-1 text-warning opacity-75"></i>
+                <i class="bi bi-play-btn fs-2 text-warning opacity-75"></i>
             </div>
         </div>
     </div>
@@ -64,9 +136,9 @@
             <div class="d-flex justify-content-between align-items-center">
                 <div>
                     <div class="text-secondary small">Eğitim Süresi</div>
-                    <h3 class="fw-bold mb-0 mt-1">@durationText</h3>
+                    <h4 class="fw-bold mb-0 mt-1">@durationText</h4>
                 </div>
-                <i class="bi bi-clock-history fs-1 text-danger opacity-75"></i>
+                <i class="bi bi-clock-history fs-2 text-danger opacity-75"></i>
             </div>
         </div>
     </div>
@@ -97,6 +169,130 @@
             <div style="position: relative; height: 260px;">
                 <canvas id="courseLessonChart"></canvas>
             </div>
+        </div>
+    </div>
+</div>
+
+<!-- En Popüler Kurslar & Son Satışlar -->
+<div class="row g-4 mb-4">
+    <div class="col-lg-6">
+        <div class="card card-dark p-4 h-100">
+            <div class="d-flex justify-content-between align-items-center mb-3">
+                <h6 class="mb-0 fw-semibold">
+                    <i class="bi bi-trophy text-warning me-2"></i>En Popüler Kurslar
+                </h6>
+                <a asp-controller="AdminEnrollment" asp-action="Reviews" class="btn btn-outline-warning btn-sm">
+                    Değerlendirmeler
+                </a>
+            </div>
+
+            @if (!Model.TopCourses.Any())
+            {
+                <div class="text-center py-4 text-secondary small">
+                    Henüz kurs verisi bulunmuyor.
+                </div>
+            }
+            else
+            {
+                <div class="table-responsive">
+                    <table class="table table-dark-custom align-middle mb-0 small">
+                        <thead>
+                            <tr class="text-secondary">
+                                <th>Kurs</th>
+                                <th class="text-center">Kayıt</th>
+                                <th class="text-center">Puan</th>
+                                <th class="text-end">Gelir</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var item in Model.TopCourses)
+                            {
+                                <tr>
+                                    <td>
+                                        <div class="fw-semibold text-light">@item.Title</div>
+                                        <div class="text-secondary" style="font-size: 0.76rem;">@item.CategoryName</div>
+                                    </td>
+                                    <td class="text-center">
+                                        <span class="badge bg-info bg-opacity-10 text-info border border-info border-opacity-25">
+                                            @item.EnrollmentCount
+                                        </span>
+                                    </td>
+                                    <td class="text-center text-nowrap">
+                                        @if (item.ReviewCount > 0)
+                                        {
+                                            <i class="bi bi-star-fill text-warning me-1"></i>
+                                            <strong class="text-light">@item.AverageRating.ToString("0.0")</strong>
+                                            <span class="text-secondary">(@item.ReviewCount)</span>
+                                        }
+                                        else
+                                        {
+                                            <span class="text-secondary">-</span>
+                                        }
+                                    </td>
+                                    <td class="text-end fw-semibold @(item.Revenue > 0 ? "text-success" : "text-secondary")">
+                                        ₺@item.Revenue.ToString("N2")
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            }
+        </div>
+    </div>
+
+    <div class="col-lg-6">
+        <div class="card card-dark p-4 h-100">
+            <div class="d-flex justify-content-between align-items-center mb-3">
+                <h6 class="mb-0 fw-semibold">
+                    <i class="bi bi-bag-check text-info me-2"></i>Son Kayıtlar &amp; Satışlar
+                </h6>
+                <a asp-controller="AdminEnrollment" asp-action="Index" class="btn btn-outline-info btn-sm">
+                    Tümünü Gör <i class="bi bi-arrow-right ms-1"></i>
+                </a>
+            </div>
+
+            @if (!Model.RecentEnrollments.Any())
+            {
+                <div class="text-center py-4 text-secondary small">
+                    Henüz kurs kaydı veya satışı yapılmamış.
+                </div>
+            }
+            else
+            {
+                <div class="table-responsive">
+                    <table class="table table-dark-custom align-middle mb-0 small">
+                        <thead>
+                            <tr class="text-secondary">
+                                <th>Öğrenci</th>
+                                <th>Kurs</th>
+                                <th class="text-end">Tutar</th>
+                                <th class="text-end">Tarih</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var enr in Model.RecentEnrollments)
+                            {
+                                var sName = !string.IsNullOrWhiteSpace(enr.User?.FullName)
+                                    ? enr.User.FullName
+                                    : (enr.User?.UserName ?? $"Kullanıcı #{enr.UserId}");
+                                var isPaid = enr.PaidPrice > 0;
+
+                                <tr>
+                                    <td class="fw-semibold text-light">@sName</td>
+                                    <td class="text-secondary">@(enr.Course?.Title ?? $"Kurs #{enr.CourseId}")</td>
+                                    <td class="text-end fw-semibold text-nowrap @(isPaid ? "text-success" : "text-info")">
+                                        @(isPaid ? $"₺{enr.PaidPrice:N2}" : "Ücretsiz")
+                                    </td>
+                                    <td class="text-end text-secondary text-nowrap">
+                                        @enr.EnrolledDate.ToString("dd.MM HH:mm")
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            }
         </div>
     </div>
 </div>
@@ -146,7 +342,7 @@
                             <td>@(string.IsNullOrWhiteSpace(item.Level) ? "Başlangıç" : item.Level)</td>
                             <td>@item.InstructorName</td>
                             <td>@item.Lessons.Count ders</td>
-                            <td>@(item.Price == 0 ? "Ücretsiz" : item.Price.ToString("C0"))</td>
+                            <td>@(item.Price == 0 ? "Ücretsiz" : $"₺{item.Price:N2}")</td>
                             <td>
                                 @if (item.IsPublished)
                                 {
@@ -196,8 +392,8 @@
                     <tr class="text-secondary small">
                         <th style="width: 165px;">Tarih / Saat</th>
                         <th style="width: 150px;">Kullanıcı</th>
-                        <th style="width: 110px;">Modül</th>
-                        <th style="width: 110px;">İşlem</th>
+                        <th style="width: 120px;">Modül</th>
+                        <th style="width: 130px;">İşlem</th>
                         <th>Açıklama</th>
                     </tr>
                 </thead>
@@ -206,10 +402,10 @@
                     {
                         var actionBadge = log.ActionType switch
                         {
-                            "Ekleme" => "bg-success bg-opacity-10 text-success border-success",
-                            "Güncelleme" => "bg-info bg-opacity-10 text-info border-info",
-                            "Silme" => "bg-danger bg-opacity-10 text-danger border-danger",
-                            "Kayıt" => "bg-warning bg-opacity-10 text-warning border-warning",
+                            "Ekleme" or "Satın Alma" or "Kurs Tamamlandı" => "bg-success bg-opacity-10 text-success border-success",
+                            "Güncelleme" or "Yorum Güncelleme" or "Ders Tamamlandı" => "bg-info bg-opacity-10 text-info border-info",
+                            "Silme" or "Erişim İptali" or "Moderasyon Silme" or "Yorum Silme" => "bg-danger bg-opacity-10 text-danger border-danger",
+                            "Kayıt" or "Ücretsiz Kayıt" or "Yeni Değerlendirme" => "bg-warning bg-opacity-10 text-warning border-warning",
                             _ => "bg-primary bg-opacity-10 text-primary border-primary"
                         };
 
@@ -299,6 +495,16 @@
                         grid: { color: 'rgba(148, 163, 184, 0.12)' }
                     }
                 }
+            }
+        });
+
+        // SignalR üzerinden yeni satış, kayıt, değerlendirme veya sertifika gelirse canlı bildirim şeridi göster
+        window.addEventListener('adminSignalRNotification', function (e) {
+            const data = e.detail;
+            if (!data) return;
+            if (['Satış', 'Kayıt', 'Değerlendirme', 'Sertifika'].includes(data.module)) {
+                $('#dashboardLiveBannerText').text(`${data.module} (${data.actionType}): ${data.description}`);
+                $('#dashboardLiveBanner').removeClass('d-none').addClass('d-flex');
             }
         });
     </script>

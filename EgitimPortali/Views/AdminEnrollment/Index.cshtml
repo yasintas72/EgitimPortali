@@ -1,0 +1,508 @@
+﻿@model List<EgitimPortali.Models.CourseEnrollment>
+@using System.Globalization
+@{
+    ViewData["Title"] = "Kayıtlar & Satışlar";
+    Layout = "~/Views/Shared/_AdminLayout.cshtml";
+
+    var courses = ViewBag.Courses as List<EgitimPortali.Models.Course> ?? new List<EgitimPortali.Models.Course>();
+    var users = ViewBag.Users as List<EgitimPortali.Models.AppUser> ?? new List<EgitimPortali.Models.AppUser>();
+
+    int totalEnrollments = ViewBag.TotalEnrollments != null ? (int)ViewBag.TotalEnrollments : Model.Count;
+    int paidSalesCount = ViewBag.PaidSalesCount != null ? (int)ViewBag.PaidSalesCount : 0;
+    int freeEnrollmentCount = ViewBag.FreeEnrollmentCount != null ? (int)ViewBag.FreeEnrollmentCount : 0;
+    decimal totalRevenue = ViewBag.TotalRevenue != null ? (decimal)ViewBag.TotalRevenue : 0m;
+    int uniqueStudentCount = ViewBag.UniqueStudentCount != null ? (int)ViewBag.UniqueStudentCount : 0;
+
+    int? selectedCourseId = ViewBag.SelectedCourseId as int?;
+    int? selectedUserId = ViewBag.SelectedUserId as int?;
+    string selectedType = ViewBag.SelectedType as string ?? "";
+    string search = ViewBag.Search as string ?? "";
+
+    bool hasActiveFilter = selectedCourseId.HasValue
+        || selectedUserId.HasValue
+        || !string.IsNullOrWhiteSpace(selectedType)
+        || !string.IsNullOrWhiteSpace(search);
+
+    var filteredRevenue = Model.Sum(e => e.PaidPrice);
+
+    // Öğrenci bazlı gruplama (Kimin hangi kurslara sahip olduğunu tek bakışta görmek için)
+    var studentGroups = Model
+        .GroupBy(e => e.UserId)
+        .Select(g => new
+        {
+            UserId = g.Key,
+            User = g.First().User,
+            Enrollments = g.OrderByDescending(x => x.EnrolledDate).ToList(),
+            TotalPaid = g.Sum(x => x.PaidPrice),
+            LastActivity = g.Max(x => x.EnrolledDate)
+        })
+        .OrderByDescending(x => x.LastActivity)
+        .ToList();
+}
+
+<!-- Üst Başlık ve Hızlı İşlem -->
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4">
+    <div>
+        <h4 class="fw-bold text-white mb-1">Kayıtlar &amp; Satış Yönetimi</h4>
+        <p class="text-secondary small mb-0">
+            Hangi öğrencinin hangi kurslara sahip olduğunu görüntüleyin, yeni kurs tanımlayın veya erişimleri yönetin.
+        </p>
+    </div>
+
+    <div class="d-flex gap-2">
+        <a asp-controller="AdminEnrollment" asp-action="Reviews" class="btn btn-outline-warning btn-sm px-3">
+            <i class="bi bi-star-half me-1"></i> Değerlendirmeler
+        </a>
+        <button type="button" class="btn btn-info text-dark fw-semibold btn-sm px-3"
+                data-bs-toggle="modal" data-bs-target="#manualEnrollModal">
+            <i class="bi bi-plus-circle me-1"></i> Manuel Kurs Tanımla
+        </button>
+    </div>
+</div>
+
+<!-- SignalR Canlı Yeni Kayıt / Satış Uyarısı -->
+<div id="liveSalesBanner" class="alert alert-info bg-info bg-opacity-10 border border-info border-opacity-25 text-info d-none align-items-center justify-content-between mb-4">
+    <div>
+        <i class="bi bi-lightning-charge-fill me-2"></i>
+        <span id="liveSalesBannerText">Yeni bir kurs kaydı veya satış gerçekleşti.</span>
+    </div>
+    <button type="button" class="btn btn-info text-dark fw-semibold btn-sm" onclick="window.location.reload()">
+        <i class="bi bi-arrow-clockwise me-1"></i> Tabloyu Yenile
+    </button>
+</div>
+
+<!-- Özet İstatistik Kartları -->
+<div class="row g-3 mb-4">
+    <div class="col-6 col-xl">
+        <div class="card card-dark p-3 h-100">
+            <div class="d-flex justify-content-between align-items-center mb-2">
+                <span class="small text-secondary">Toplam Kayıt</span>
+                <i class="bi bi-bag-check text-info fs-5"></i>
+            </div>
+            <div class="fs-3 fw-bold text-white">@totalEnrollments</div>
+            <small class="text-secondary">@uniqueStudentCount farklı öğrenci</small>
+        </div>
+    </div>
+
+    <div class="col-6 col-xl">
+        <div class="card card-dark p-3 h-100">
+            <div class="d-flex justify-content-between align-items-center mb-2">
+                <span class="small text-secondary">Ücretli Satış</span>
+                <i class="bi bi-credit-card text-success fs-5"></i>
+            </div>
+            <div class="fs-3 fw-bold text-white">@paidSalesCount</div>
+            <small class="text-secondary">Onaylanan satın alma</small>
+        </div>
+    </div>
+
+    <div class="col-6 col-xl">
+        <div class="card card-dark p-3 h-100">
+            <div class="d-flex justify-content-between align-items-center mb-2">
+                <span class="small text-secondary">Ücretsiz Kayıt</span>
+                <i class="bi bi-gift text-warning fs-5"></i>
+            </div>
+            <div class="fs-3 fw-bold text-white">@freeEnrollmentCount</div>
+            <small class="text-secondary">Ücretsiz kurs katılımı</small>
+        </div>
+    </div>
+
+    <div class="col-6 col-xl">
+        <div class="card card-dark p-3 h-100">
+            <div class="d-flex justify-content-between align-items-center mb-2">
+                <span class="small text-secondary">Toplam Gelir</span>
+                <i class="bi bi-cash-coin text-info fs-5"></i>
+            </div>
+            <div class="fs-3 fw-bold text-success">₺@totalRevenue.ToString("N2")</div>
+            <small class="text-secondary">Tüm zamanlar</small>
+        </div>
+    </div>
+</div>
+
+<!-- Filtreleme Paneli -->
+<div class="card card-dark p-3 mb-4">
+    <form method="get" asp-controller="AdminEnrollment" asp-action="Index" class="row g-2 align-items-end">
+        <div class="col-md-3">
+            <label class="form-label small text-secondary mb-1">Arama</label>
+            <input type="text" name="search" value="@search"
+                   class="form-control form-control-sm bg-dark border-secondary text-light"
+                   placeholder="Öğrenci, e-posta veya kurs..." />
+        </div>
+
+        <div class="col-md-3">
+            <label class="form-label small text-secondary mb-1">Kurs</label>
+            <select name="courseId" class="form-select form-select-sm bg-dark border-secondary text-light">
+                <option value="">Tüm Kurslar</option>
+                @foreach (var c in courses)
+                {
+                    <option value="@c.Id" selected="@(selectedCourseId == c.Id)">@c.Title</option>
+                }
+            </select>
+        </div>
+
+        <div class="col-md-2">
+            <label class="form-label small text-secondary mb-1">Öğrenci</label>
+            <select name="userId" class="form-select form-select-sm bg-dark border-secondary text-light">
+                <option value="">Tüm Kullanıcılar</option>
+                @foreach (var u in users)
+                {
+                    var uLabel = !string.IsNullOrWhiteSpace(u.FullName) ? u.FullName : (u.UserName ?? u.Email);
+                    <option value="@u.Id" selected="@(selectedUserId == u.Id)">@uLabel</option>
+                }
+            </select>
+        </div>
+
+        <div class="col-md-2">
+            <label class="form-label small text-secondary mb-1">Tür</label>
+            <select name="type" class="form-select form-select-sm bg-dark border-secondary text-light">
+                <option value="">Hepsi</option>
+                <option value="paid" selected="@(selectedType == "paid")">Ücretli Satış</option>
+                <option value="free" selected="@(selectedType == "free")">Ücretsiz Kayıt</option>
+            </select>
+        </div>
+
+        <div class="col-md-2 d-flex gap-2">
+            <button type="submit" class="btn btn-info text-dark fw-semibold btn-sm flex-grow-1">
+                <i class="bi bi-funnel me-1"></i> Filtrele
+            </button>
+            @if (hasActiveFilter)
+            {
+                <a asp-controller="AdminEnrollment" asp-action="Index" class="btn btn-outline-secondary btn-sm" title="Filtreleri Temizle">
+                    <i class="bi bi-x-lg"></i>
+                </a>
+            }
+        </div>
+    </form>
+</div>
+
+<!-- Sekmeler: Öğrenci Bazlı & Tüm Kayıtlar -->
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+    <ul class="nav nav-pills gap-2" id="enrollmentViewTabs" role="tablist">
+        <li class="nav-item" role="presentation">
+            <button class="nav-link active btn-sm px-3" id="tab-all-btn" data-bs-toggle="pill"
+                    data-bs-target="#tab-all" type="button" role="tab">
+                <i class="bi bi-table me-1"></i> Tüm Kayıtlar (@Model.Count)
+            </button>
+        </li>
+        <li class="nav-item" role="presentation">
+            <button class="nav-link btn-sm px-3" id="tab-by-student-btn" data-bs-toggle="pill"
+                    data-bs-target="#tab-by-student" type="button" role="tab">
+                <i class="bi bi-people me-1"></i> Öğrenci Bazlı Görünüm (@studentGroups.Count)
+            </button>
+        </li>
+    </ul>
+
+    @if (hasActiveFilter)
+    {
+        <div class="small text-secondary">
+            Filtrelenen Toplam: <strong class="text-info">@Model.Count kayıt</strong> •
+            <strong class="text-success">₺@filteredRevenue.ToString("N2")</strong>
+        </div>
+    }
+</div>
+
+<div class="tab-content">
+    <!-- Sekme 1: Tüm Kayıt ve Satışlar Tablosu -->
+    <div class="tab-pane fade show active" id="tab-all" role="tabpanel">
+        <div class="card card-dark overflow-hidden">
+            @if (Model.Any())
+            {
+                <div class="table-responsive">
+                    <table class="table table-dark table-dark-custom table-hover align-middle mb-0">
+                        <thead class="small text-secondary border-bottom border-secondary">
+                            <tr>
+                                <th class="ps-4">#</th>
+                                <th>Öğrenci</th>
+                                <th>Kurs</th>
+                                <th>Kategori</th>
+                                <th>Tür</th>
+                                <th>Ödenen Tutar</th>
+                                <th>Kayıt Tarihi</th>
+                                <th class="text-end pe-4">İşlem</th>
+                            </tr>
+                        </thead>
+                        <tbody class="small">
+                            @foreach (var item in Model)
+                            {
+                                var studentName = !string.IsNullOrWhiteSpace(item.User?.FullName)
+                                    ? item.User.FullName
+                                    : (item.User?.UserName ?? $"Kullanıcı #{item.UserId}");
+                                var studentEmail = item.User?.Email ?? "-";
+                                var isPaid = item.PaidPrice > 0;
+
+                                <tr id="enrollment-row-@item.Id">
+                                    <td class="ps-4 text-secondary">@item.Id</td>
+                                    <td>
+                                        <div class="fw-semibold text-white">@studentName</div>
+                                        <div class="text-secondary" style="font-size: 0.78rem;">@studentEmail</div>
+                                    </td>
+                                    <td>
+                                        @if (item.Course != null)
+                                        {
+                                            <a asp-controller="Home" asp-action="CourseDetail" asp-route-id="@item.CourseId"
+                                               target="_blank" class="text-light text-decoration-none fw-semibold">
+                                                @item.Course.Title
+                                                <i class="bi bi-box-arrow-up-right text-info ms-1" style="font-size: 0.72rem;"></i>
+                                            </a>
+                                        }
+                                        else
+                                        {
+                                            <span class="text-secondary">Silinmiş Kurs (#@item.CourseId)</span>
+                                        }
+                                    </td>
+                                    <td class="text-secondary">@(item.Course?.Category?.Name ?? "-")</td>
+                                    <td>
+                                        @if (isPaid)
+                                        {
+                                            <span class="badge bg-info bg-opacity-10 text-info border border-info border-opacity-25">
+                                                Satın Alma
+                                            </span>
+                                        }
+                                        else
+                                        {
+                                            <span class="badge bg-success bg-opacity-10 text-success border border-success border-opacity-25">
+                                                Ücretsiz Kayıt
+                                            </span>
+                                        }
+                                    </td>
+                                    <td class="fw-semibold @(isPaid ? "text-success" : "text-secondary")">
+                                        @(isPaid ? $"₺{item.PaidPrice:N2}" : "₺0,00")
+                                    </td>
+                                    <td class="text-secondary">@item.EnrolledDate.ToString("dd.MM.yyyy HH:mm")</td>
+                                    <td class="text-end pe-4">
+                                        <button type="button" class="btn btn-outline-danger btn-sm"
+                                                onclick="deleteEnrollment(@item.Id, '@(studentName.Replace("'", "\\'"))', '@((item.Course?.Title ?? "Kurs").Replace("'", "\\'"))')"
+                                                title="Kurs Erişimini Kaldır">
+                                            <i class="bi bi-person-dash me-1"></i> Erişimi Kaldır
+                                        </button>
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            }
+            else
+            {
+                <div class="p-5 text-center text-secondary">
+                    <i class="bi bi-bag-x display-5 d-block mb-2"></i>
+                    <h6 class="text-light fw-semibold">Gösterilecek kayıt veya satış bulunamadı</h6>
+                    <p class="small mb-0">Öğrenciler kurslara kayıt oldukça veya siz manuel tanımlama yaptıkça burada listelenecektir.</p>
+                </div>
+            }
+        </div>
+    </div>
+
+    <!-- Sekme 2: Öğrenci Bazlı Sahip Olunan Kurslar -->
+    <div class="tab-pane fade" id="tab-by-student" role="tabpanel">
+        @if (studentGroups.Any())
+        {
+            <div class="row g-3">
+                @foreach (var grp in studentGroups)
+                {
+                    var sName = !string.IsNullOrWhiteSpace(grp.User?.FullName)
+                        ? grp.User.FullName
+                        : (grp.User?.UserName ?? $"Kullanıcı #{grp.UserId}");
+                    var sEmail = grp.User?.Email ?? "-";
+                    var avatarChar = sName.Length > 0 ? sName.Substring(0, 1).ToUpper() : "Ö";
+
+                    <div class="col-lg-6">
+                        <div class="card card-dark p-4 h-100">
+                            <div class="d-flex justify-content-between align-items-start gap-2 pb-3 mb-3 border-bottom border-secondary border-opacity-25">
+                                <div class="d-flex align-items-center gap-3">
+                                    <div class="rounded-circle bg-info bg-opacity-15 text-info fw-bold d-flex align-items-center justify-content-center"
+                                         style="width: 44px; height: 44px; flex-shrink: 0;">
+                                        @avatarChar
+                                    </div>
+                                    <div>
+                                        <div class="fw-bold text-white">@sName</div>
+                                        <small class="text-secondary">@sEmail</small>
+                                    </div>
+                                </div>
+                                <div class="text-end">
+                                    <span class="badge bg-info bg-opacity-10 text-info border border-info border-opacity-25">
+                                        @grp.Enrollments.Count Kurs
+                                    </span>
+                                    <div class="small text-success fw-semibold mt-1">
+                                        Toplam: ₺@grp.TotalPaid.ToString("N2")
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div class="d-flex flex-column gap-2">
+                                @foreach (var enr in grp.Enrollments)
+                                {
+                                    var isPaid = enr.PaidPrice > 0;
+                                    <div class="d-flex justify-content-between align-items-center gap-2 p-2 rounded bg-dark border border-secondary border-opacity-25">
+                                        <div class="min-w-0">
+                                            <div class="small fw-semibold text-light text-truncate">
+                                                @(enr.Course?.Title ?? $"Kurs #{enr.CourseId}")
+                                            </div>
+                                            <div class="text-secondary" style="font-size: 0.76rem;">
+                                                @enr.EnrolledDate.ToString("dd.MM.yyyy HH:mm") •
+                                                <span class="@(isPaid ? "text-success" : "text-info")">
+                                                    @(isPaid ? $"₺{enr.PaidPrice:N2}" : "Ücretsiz")
+                                                </span>
+                                            </div>
+                                        </div>
+                                        <button type="button" class="btn btn-outline-danger btn-sm py-0 px-2 flex-shrink-0"
+                                                onclick="deleteEnrollment(@enr.Id, '@(sName.Replace("'", "\\'"))', '@((enr.Course?.Title ?? "Kurs").Replace("'", "\\'"))')"
+                                                title="Bu Kurstan Erişimi Kaldır">
+                                            <i class="bi bi-x-lg small"></i>
+                                        </button>
+                                    </div>
+                                }
+                            </div>
+                        </div>
+                    </div>
+                }
+            </div>
+        }
+        else
+        {
+            <div class="card card-dark p-5 text-center text-secondary">
+                <i class="bi bi-people display-5 d-block mb-2"></i>
+                <p class="small mb-0">Henüz herhangi bir öğrenciye tanımlı kurs bulunmuyor.</p>
+            </div>
+        }
+    </div>
+</div>
+
+<!-- Manuel Kurs Tanımlama Modalı -->
+<div class="modal fade" id="manualEnrollModal" tabindex="-1" aria-labelledby="manualEnrollModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content bg-dark border border-secondary">
+            <div class="modal-header border-secondary border-opacity-50">
+                <h5 class="modal-title fw-bold text-white" id="manualEnrollModalLabel">
+                    <i class="bi bi-person-plus text-info me-2"></i>Öğrenciye Manuel Kurs Tanımla
+                </h5>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Kapat"></button>
+            </div>
+            <form id="manualEnrollForm" onsubmit="submitManualEnroll(event)">
+                <div class="modal-body">
+                    <div class="mb-3">
+                        <label class="form-label small text-secondary">Kullanıcı / Öğrenci</label>
+                        <select id="enrollUserId" class="form-select bg-dark border-secondary text-light" required>
+                            <option value="">-- Öğrenci Seçin --</option>
+                            @foreach (var u in users)
+                            {
+                                var display = !string.IsNullOrWhiteSpace(u.FullName)
+                                    ? $"{u.FullName} ({u.Email})"
+                                    : (u.Email ?? u.UserName);
+                                <option value="@u.Id">@display</option>
+                            }
+                        </select>
+                    </div>
+
+                    <div class="mb-3">
+                        <label class="form-label small text-secondary">Kurs</label>
+                        <select id="enrollCourseId" class="form-select bg-dark border-secondary text-light"
+                                onchange="syncSelectedCoursePrice()" required>
+                            <option value="" data-price="0">-- Kurs Seçin --</option>
+                            @foreach (var c in courses)
+                            {
+                                var priceText = c.Price > 0 ? $"₺{c.Price:N2}" : "Ücretsiz";
+                                <option value="@c.Id" data-price="@c.Price.ToString("0.00", CultureInfo.InvariantCulture)">
+                                    @c.Title (@priceText)
+                                </option>
+                            }
+                        </select>
+                    </div>
+
+                    <div class="mb-2">
+                        <label class="form-label small text-secondary">Kaydedilecek Tutar (₺)</label>
+                        <input type="number" id="enrollPaidPrice" step="0.01" min="0" value="0"
+                               class="form-control bg-dark border-secondary text-light" />
+                        <small class="text-secondary">
+                            Hediye veya ücretsiz tanımlama için <strong>0</strong> bırakabilirsiniz.
+                        </small>
+                    </div>
+                </div>
+                <div class="modal-footer border-secondary border-opacity-50">
+                    <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-dismiss="modal">İptal</button>
+                    <button type="submit" id="btnManualEnrollSubmit" class="btn btn-info text-dark fw-semibold btn-sm px-4">
+                        <i class="bi bi-check2-circle me-1"></i> Kursu Tanımla
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <script>
+        function syncSelectedCoursePrice() {
+            const $opt = $('#enrollCourseId option:selected');
+            const price = $opt.attr('data-price') || '0';
+            $('#enrollPaidPrice').val(price);
+        }
+
+        function submitManualEnroll(e) {
+            e.preventDefault();
+            const userId = parseInt($('#enrollUserId').val());
+            const courseId = parseInt($('#enrollCourseId').val());
+            const paidPrice = $('#enrollPaidPrice').val() || 0;
+
+            if (!userId || !courseId) {
+                showToast('Lütfen öğrenci ve kurs seçin.', 'warning');
+                return;
+            }
+
+            const $btn = $('#btnManualEnrollSubmit');
+            const origHtml = $btn.html();
+            $btn.prop('disabled', true).html('<span class="spinner-border spinner-border-sm me-1"></span> Kaydediliyor...');
+
+            $.ajax({
+                url: '/AdminEnrollment/ManualEnrollAjax',
+                type: 'POST',
+                data: {
+                    userId: userId,
+                    courseId: courseId,
+                    paidPrice: paidPrice
+                },
+                success: function (res) {
+                    if (res.success) {
+                        showToast(res.message, 'success');
+                        setTimeout(() => window.location.reload(), 650);
+                    } else {
+                        showToast(res.message || 'Tanımlama başarısız.', 'error');
+                        $btn.prop('disabled', false).html(origHtml);
+                    }
+                },
+                error: function () {
+                    showToast('Kurs tanımlanırken bir hata oluştu.', 'error');
+                    $btn.prop('disabled', false).html(origHtml);
+                }
+            });
+        }
+
+        function deleteEnrollment(id, studentName, courseTitle) {
+            confirmDelete(`'${studentName}' kullanıcısının '${courseTitle}' kursuna olan erişimi kaldırılsın mı?`, function () {
+                $.ajax({
+                    url: '/AdminEnrollment/DeleteEnrollmentAjax',
+                    type: 'POST',
+                    data: { id: id },
+                    success: function (res) {
+                        if (res.success) {
+                            showToast(res.message, 'success');
+                            setTimeout(() => window.location.reload(), 600);
+                        } else {
+                            showToast(res.message || 'Erişim kaldırılamadı.', 'error');
+                        }
+                    },
+                    error: function () {
+                        showToast('İşlem sırasında bir hata oluştu.', 'error');
+                    }
+                });
+            });
+        }
+
+        // SignalR üzerinden yeni satış veya kayıt gelirse sayfada canlı uyarı göster
+        window.addEventListener('adminSignalRNotification', function (e) {
+            const data = e.detail;
+            if (data && (data.module === 'Satış' || data.module === 'Kayıt')) {
+                $('#liveSalesBannerText').text(`${data.module}: ${data.description}`);
+                $('#liveSalesBanner').removeClass('d-none').addClass('d-flex');
+            }
+        });
+    </script>
+}

@@ -3,6 +3,8 @@
     ViewData["Title"] = "Kullanıcı Yönetimi";
     Layout = "~/Views/Shared/_AdminLayout.cshtml";
     int currentUserId = ViewBag.CurrentUserId != null ? (int)ViewBag.CurrentUserId : 0;
+    var userRoles = ViewBag.UserRoles as Dictionary<int, string> ?? new Dictionary<int, string>();
+    var allRoles = ViewBag.Roles as List<string?>;
 }
 
 <div class="card card-dark p-4">
@@ -34,14 +36,15 @@
                 @foreach (var item in Model)
                 {
                     var isMe = item.Id == currentUserId;
-                    var roleBadge = item.Role switch
+                    var userRole = userRoles.ContainsKey(item.Id) ? userRoles[item.Id] : "Student";
+                    var roleBadge = userRole switch
                     {
                         "Admin" => "bg-danger bg-opacity-10 text-danger border-danger",
                         "Eğitmen" => "bg-warning bg-opacity-10 text-warning border-warning",
                         _ => "bg-info bg-opacity-10 text-info border-info"
                     };
 
-                    <tr id="user-row-@item.Id" data-role="@item.Role">
+                    <tr id="user-row-@item.Id" data-role="@userRole">
                         <td class="text-secondary">@item.Id</td>
                         <td class="fw-semibold">
                             <span class="user-fullname">@item.FullName</span>
@@ -52,7 +55,7 @@
                         </td>
                         <td class="text-secondary user-email">@item.Email</td>
                         <td class="user-role-cell">
-                            <span class="badge border border-opacity-25 @roleBadge">@item.Role</span>
+                            <span class="badge border border-opacity-25 @roleBadge">@userRole</span>
                         </td>
                         <td class="text-end text-nowrap">
                             <button type="button" class="btn btn-outline-info btn-sm me-1" onclick="openEditUserModal(@item.Id)" title="Düzenle">
@@ -99,9 +102,19 @@
                 <div class="mb-3">
                     <label class="form-label small text-secondary">Rol</label>
                     <select id="userRole" class="form-select bg-dark border-secondary text-light">
-                        <option value="Admin">Admin (Yönetici)</option>
-                        <option value="Eğitmen">Eğitmen</option>
-                        <option value="Öğrenci">Öğrenci</option>
+                        @if (allRoles != null && allRoles.Any())
+                        {
+                            foreach (var roleName in allRoles.Where(r => !string.IsNullOrWhiteSpace(r)))
+                            {
+                                <option value="@roleName">@roleName</option>
+                            }
+                        }
+                        else
+                        {
+                            <option value="Admin">Admin</option>
+                            <option value="Eğitmen">Eğitmen</option>
+                            <option value="Student">Student</option>
+                        }
                     </select>
                 </div>
                 <div class="mb-2">
@@ -139,7 +152,8 @@
             $('#userId').val(0);
             $('#userFullName').val('');
             $('#userEmail').val('');
-            $('#userRole').val('Eğitmen').prop('disabled', false);
+            const defaultRole = $('#userRole option[value="Student"]').length ? 'Student' : $('#userRole option:first').val();
+            $('#userRole').val(defaultRole).prop('disabled', false);
             $('#userPassword').val('');
             $('#userPasswordLabel').text('Şifre (En az 6 karakter)');
             $('#userModalTitle').text('Yeni Kullanıcı Ekle');
@@ -192,20 +206,20 @@
                     const u = res.data;
                     if (id === 0) {
                         const newRow = `
-                                    <tr id="user-row-${u.id}" data-role="${escapeHtml(u.role)}">
-                                        <td class="text-secondary">${u.id}</td>
-                                        <td class="fw-semibold"><span class="user-fullname">${escapeHtml(u.fullName)}</span></td>
-                                        <td class="text-secondary user-email">${escapeHtml(u.email)}</td>
-                                        <td class="user-role-cell">${getRoleBadgeHtml(u.role)}</td>
-                                        <td class="text-end text-nowrap">
-                                            <button type="button" class="btn btn-outline-info btn-sm me-1" onclick="openEditUserModal(${u.id})" title="Düzenle">
-                                                <i class="bi bi-pencil"></i>
-                                            </button>
-                                            <button type="button" class="btn btn-outline-danger btn-sm" onclick="deleteUserAjax(${u.id})" title="Sil">
-                                                <i class="bi bi-trash"></i>
-                                            </button>
-                                        </td>
-                                    </tr>`;
+                                            <tr id="user-row-${u.id}" data-role="${escapeHtml(u.role)}">
+                                                <td class="text-secondary">${u.id}</td>
+                                                <td class="fw-semibold"><span class="user-fullname">${escapeHtml(u.fullName)}</span></td>
+                                                <td class="text-secondary user-email">${escapeHtml(u.email)}</td>
+                                                <td class="user-role-cell">${getRoleBadgeHtml(u.role)}</td>
+                                                <td class="text-end text-nowrap">
+                                                    <button type="button" class="btn btn-outline-info btn-sm me-1" onclick="openEditUserModal(${u.id})" title="Düzenle">
+                                                        <i class="bi bi-pencil"></i>
+                                                    </button>
+                                                    <button type="button" class="btn btn-outline-danger btn-sm" onclick="deleteUserAjax(${u.id})" title="Sil">
+                                                        <i class="bi bi-trash"></i>
+                                                    </button>
+                                                </td>
+                                            </tr>`;
                         $('#userTableBody').append(newRow);
                         $('#userCountBadge').text($('#userTableBody tr').length);
                         showToast('Kullanıcı AJAX ile eklendi.');

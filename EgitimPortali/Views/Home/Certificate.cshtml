@@ -1,0 +1,249 @@
+﻿@model EgitimPortali.Models.Course
+@{
+    ViewData["Title"] = "Başarı Sertifikası";
+    Layout = "~/Views/Shared/_Layout.cshtml";
+
+    string studentName = ViewBag.StudentName as string ?? (User.Identity?.Name ?? "Öğrenci");
+    DateTime completionDate = ViewBag.CompletionDate != null ? (DateTime)ViewBag.CompletionDate : DateTime.Now;
+    string certificateCode = ViewBag.CertificateCode as string ?? $"EP-{Model.Id:D3}";
+    int totalLessons = ViewBag.TotalLessons != null ? (int)ViewBag.TotalLessons : (Model.Lessons?.Count ?? 0);
+    int totalMinutes = ViewBag.TotalMinutes != null ? (int)ViewBag.TotalMinutes : 0;
+
+    string FormatDuration(int minutes)
+    {
+        if (minutes <= 0) return "0 dk";
+        var hours = minutes / 60;
+        var mins = minutes % 60;
+        if (hours > 0 && mins > 0) return $"{hours} saat {mins} dakika";
+        if (hours > 0) return $"{hours} saat";
+        return $"{mins} dakika";
+    }
+}
+
+@section Styles {
+    <style>
+        .certificate-wrapper {
+            max-width: 960px;
+            margin: 0 auto;
+        }
+
+        .certificate-paper {
+            position: relative;
+            background: radial-gradient(circle at top left, rgba(56, 189, 248, 0.14), transparent 40%), radial-gradient(circle at bottom right, rgba(250, 204, 21, 0.12), transparent 42%), linear-gradient(145deg, #0b1220 0%, #111c33 55%, #0f172a 100%);
+            border: 2px solid rgba(56, 189, 248, 0.45);
+            border-radius: 1rem;
+            padding: 2.25rem;
+            box-shadow: 0 25px 60px rgba(0, 0, 0, 0.45);
+            overflow: hidden;
+        }
+
+        .certificate-inner-frame {
+            border: 1px solid rgba(250, 204, 21, 0.35);
+            border-radius: 0.75rem;
+            padding: 3rem 2.5rem;
+            position: relative;
+        }
+
+        .certificate-seal {
+            width: 84px;
+            height: 84px;
+            border-radius: 50%;
+            background: linear-gradient(135deg, #f59e0b, #facc15);
+            color: #0f172a;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 2.25rem;
+            box-shadow: 0 0 28px rgba(250, 204, 21, 0.35);
+        }
+
+        .certificate-student-name {
+            font-size: 2.35rem;
+            font-weight: 800;
+            letter-spacing: 0.02em;
+            color: #f8fafc;
+            border-bottom: 2px solid rgba(56, 189, 248, 0.4);
+            display: inline-block;
+            padding: 0 1.75rem 0.45rem;
+        }
+
+        .certificate-signature-line {
+            border-top: 1px solid rgba(148, 163, 184, 0.45);
+            padding-top: 0.5rem;
+            min-width: 190px;
+        }
+
+        @@media print {
+            @@page {
+                size: landscape;
+                margin: 10mm;
+            }
+
+            body {
+                background: #ffffff !important;
+                color: #0f172a !important;
+            }
+
+            nav, footer, .no-print {
+                display: none !important;
+            }
+
+            .certificate-section {
+                padding: 0 !important;
+            }
+
+            .certificate-wrapper {
+                max-width: 100% !important;
+            }
+
+            .certificate-paper {
+                background: #ffffff !important;
+                border: 4px solid #0284c7 !important;
+                box-shadow: none !important;
+                color: #0f172a !important;
+            }
+
+            .certificate-inner-frame {
+                border: 2px solid #d97706 !important;
+            }
+
+            .certificate-paper h1,
+            .certificate-paper h2,
+            .certificate-paper h3,
+            .certificate-paper h4,
+            .certificate-paper .text-white,
+            .certificate-paper .text-light,
+            .certificate-student-name {
+                color: #0f172a !important;
+            }
+
+            .certificate-paper .text-secondary {
+                color: #475569 !important;
+            }
+
+            .certificate-paper .text-info {
+                color: #0369a1 !important;
+            }
+
+            .certificate-paper .text-warning {
+                color: #b45309 !important;
+            }
+
+            .certificate-paper .badge {
+                border: 1px solid #cbd5e1 !important;
+                color: #0f172a !important;
+                background: #f1f5f9 !important;
+            }
+        }
+    </style>
+}
+
+<section class="py-5 certificate-section">
+    <div class="container">
+        <div class="certificate-wrapper">
+            <!-- Üst İşlem Çubuğu (Yazdırmada Gizlenir) -->
+            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4 no-print">
+                <div class="d-flex gap-2">
+                    <a asp-controller="Home" asp-action="CourseDetail" asp-route-id="@Model.Id" class="btn btn-outline-light btn-sm px-3">
+                        <i class="bi bi-arrow-left me-1"></i> Kursa Dön
+                    </a>
+                    <a asp-controller="Home" asp-action="StudentPortal" class="btn btn-outline-secondary btn-sm px-3">
+                        <i class="bi bi-collection-play me-1"></i> Öğrenci Portalım
+                    </a>
+                </div>
+
+                <div class="d-flex gap-2">
+                    <button type="button" class="btn btn-outline-info btn-sm px-3" onclick="copyCertificateCode()">
+                        <i class="bi bi-clipboard me-1"></i> Doğrulama Kodunu Kopyala
+                    </button>
+                    <button type="button" class="btn btn-info text-dark fw-semibold btn-sm px-4" onclick="window.print()">
+                        <i class="bi bi-printer-fill me-1"></i> Yazdır / PDF Kaydet
+                    </button>
+                </div>
+            </div>
+
+            <!-- Sertifika Belgesi -->
+            <div class="certificate-paper">
+                <div class="certificate-inner-frame text-center">
+                    <div class="d-flex justify-content-between align-items-center mb-4 small text-secondary">
+                        <span class="fw-semibold text-info">
+                            <i class="bi bi-mortarboard-fill me-1"></i> EĞİTİM PORTALI AKADEMİ
+                        </span>
+                        <span>Belge No: <strong class="text-light" id="certCodeText">@certificateCode</strong></span>
+                    </div>
+
+                    <div class="certificate-seal mb-3">
+                        <i class="bi bi-award-fill"></i>
+                    </div>
+
+                    <div class="text-uppercase text-info fw-semibold small mb-2" style="letter-spacing: 0.28em;">
+                        Başarı ve Tamamlama Sertifikası
+                    </div>
+
+                    <p class="text-secondary small mb-3">
+                        Bu sertifika, aşağıda adı geçen öğrencinin ilgili eğitim programını başarıyla tamamladığını belgeler.
+                    </p>
+
+                    <div class="my-3">
+                        <div class="certificate-student-name">@studentName</div>
+                    </div>
+
+                    <p class="text-secondary small mt-4 mb-2">
+                        Aşağıdaki çevrimiçi eğitim müfredatındaki tüm dersleri <strong>%100</strong> oranında tamamlamıştır:
+                    </p>
+
+                    <h2 class="fw-bold text-white mb-3">@Model.Title</h2>
+
+                    <div class="d-flex flex-wrap justify-content-center gap-2 mb-5">
+                        @if (Model.Category != null)
+                        {
+                            <span class="badge bg-info bg-opacity-10 text-info border border-info border-opacity-25 px-3 py-2">
+                                @Model.Category.Name
+                            </span>
+                        }
+                        <span class="badge bg-secondary bg-opacity-25 text-light border border-secondary border-opacity-25 px-3 py-2">
+                            Seviye: @Model.Level
+                        </span>
+                        <span class="badge bg-secondary bg-opacity-25 text-light border border-secondary border-opacity-25 px-3 py-2">
+                            @totalLessons Ders • @FormatDuration(totalMinutes)
+                        </span>
+                    </div>
+
+                    <div class="row align-items-end gy-4 mt-4 pt-3">
+                        <div class="col-md-4 text-center">
+                            <div class="fw-semibold text-white mb-1">@Model.InstructorName</div>
+                            <div class="certificate-signature-line mx-auto small text-secondary">
+                                Kurs Eğitmeni
+                            </div>
+                        </div>
+
+                        <div class="col-md-4 text-center">
+                            <div class="small text-secondary mb-1">Tamamlanma Tarihi</div>
+                            <div class="fw-bold text-warning fs-5">@completionDate.ToString("dd MMMM yyyy", new System.Globalization.CultureInfo("tr-TR"))</div>
+                        </div>
+
+                        <div class="col-md-4 text-center">
+                            <div class="fw-semibold text-white mb-1">Eğitim Portalı</div>
+                            <div class="certificate-signature-line mx-auto small text-secondary">
+                                Platform Yönetimi
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</section>
+
+@section Scripts {
+    <script>
+        function copyCertificateCode() {
+            const code = document.getElementById('certCodeText')?.innerText || '';
+            if (!code) return;
+
+            navigator.clipboard.writeText(code)
+                .then(() => showToast(`Sertifika kodu kopyalandı: ${code}`, 'success'))
+                .catch(() => showToast('Kod kopyalanamadı.', 'warning'));
+        }
+    </script>
+}

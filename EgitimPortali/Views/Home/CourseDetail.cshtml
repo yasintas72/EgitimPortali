@@ -1,117 +1,529 @@
 ﻿@model EgitimPortali.Models.Course
+@using System.Text.Json
 @{
     ViewData["Title"] = Model.Title;
-    Layout = "~/Views/Shared/_PublicLayout.cshtml";
+    Layout = "~/Views/Shared/_Layout.cshtml";
 
-    var lessons = (Model.Lessons ?? new List<EgitimPortali.Models.Lesson>())
+    var lessons = Model.Lessons?
         .OrderBy(l => l.OrderIndex)
-        .ToList();
-    var totalMinutes = lessons.Sum(l => l.DurationMinutes);
-    var previewCount = lessons.Count(l => l.IsFreePreview);
-    var levelText = string.IsNullOrWhiteSpace(Model.Level) ? "Başlangıç" : Model.Level;
+        .ThenBy(l => l.Id)
+        .ToList() ?? new List<EgitimPortali.Models.Lesson>();
+
+    var relatedCourses = ViewBag.RelatedCourses as List<EgitimPortali.Models.Course>
+        ?? new List<EgitimPortali.Models.Course>();
+
+    var reviews = ViewBag.Reviews as List<EgitimPortali.Models.CourseReview>
+        ?? new List<EgitimPortali.Models.CourseReview>();
+
+    var currentUserReview = ViewBag.CurrentUserReview as EgitimPortali.Models.CourseReview;
+
+    var completedLessonIds = ViewBag.CompletedLessonIds as HashSet<int> ?? new HashSet<int>();
+    int completedLessonCount = ViewBag.CompletedLessonCount != null ? (int)ViewBag.CompletedLessonCount : completedLessonIds.Count;
+    int progressPercentage = ViewBag.ProgressPercentage != null ? (int)ViewBag.ProgressPercentage : 0;
+    bool isCourseCompleted = ViewBag.IsCourseCompleted != null && (bool)ViewBag.IsCourseCompleted;
+
+    bool isAuthenticated = ViewBag.IsAuthenticated != null && (bool)ViewBag.IsAuthenticated;
+    bool isAdmin = ViewBag.IsAdmin != null && (bool)ViewBag.IsAdmin;
+    int currentUserId = ViewBag.CurrentUserId != null ? (int)ViewBag.CurrentUserId : 0;
+    bool isEnrolled = ViewBag.IsEnrolled != null && (bool)ViewBag.IsEnrolled;
+    bool hasFullAccess = ViewBag.HasFullAccess != null && (bool)ViewBag.HasFullAccess;
+    DateTime? enrolledDate = ViewBag.EnrolledDate as DateTime?;
+
+    double averageRating = ViewBag.AverageRating != null ? (double)ViewBag.AverageRating : 0.0;
+    int reviewCount = ViewBag.ReviewCount != null ? (int)ViewBag.ReviewCount : reviews.Count;
+    int enrolledStudentCount = ViewBag.EnrolledStudentCount != null ? (int)ViewBag.EnrolledStudentCount : 0;
+
+    bool isPaidCourse = Model.Price > 0;
+    int totalMinutes = lessons.Sum(l => l.DurationMinutes);
+    int freePreviewCount = lessons.Count(l => l.IsFreePreview);
+
+    // Kayıtlı kullanıcı için kaldığı ilk tamamlanmamış dersi bul
+    var resumeLesson = hasFullAccess
+        ? (lessons.FirstOrDefault(l => !completedLessonIds.Contains(l.Id)) ?? lessons.FirstOrDefault())
+        : lessons.FirstOrDefault(l => l.IsFreePreview);
+
+    var levelClass = Model.Level switch
+    {
+        "İleri" => "bg-danger bg-opacity-75 text-white",
+        "Orta" => "bg-warning text-dark",
+        _ => "bg-success bg-opacity-75 text-white"
+    };
+
+    int initialSelectedRating = currentUserReview?.Rating ?? 0;
+
+    string FormatDuration(int minutes)
+    {
+        if (minutes <= 0) return "0 dk";
+        var hours = minutes / 60;
+        var mins = minutes % 60;
+        if (hours > 0 && mins > 0) return $"{hours} sa {mins} dk";
+        if (hours > 0) return $"{hours} sa";
+        return $"{mins} dk";
+    }
 }
 
-<section class="hero-section py-4">
+@section Styles {
+    <style>
+        .course-hero {
+            background: radial-gradient(circle at top right, rgba(56, 189, 248, 0.14), transparent 45%), linear-gradient(180deg, #111827 0%, #0f172a 100%);
+            border-bottom: 1px solid #1f2937;
+        }
+
+        .lesson-item {
+            background-color: #111827;
+            border: 1px solid #263244;
+            border-radius: 0.7rem;
+            padding: 0.9rem 1.1rem;
+            transition: all 0.2s ease;
+            cursor: pointer;
+        }
+
+            .lesson-item:hover {
+                border-color: rgba(56, 189, 248, 0.55);
+                background-color: #172235;
+            }
+
+            .lesson-item.active-lesson {
+                border-color: #38bdf8;
+                background-color: rgba(56, 189, 248, 0.12);
+            }
+
+            .lesson-item.completed-lesson {
+                border-color: rgba(34, 197, 94, 0.4);
+                background-color: rgba(34, 197, 94, 0.05);
+            }
+
+                .lesson-item.completed-lesson.active-lesson {
+                    border-color: #38bdf8;
+                    background-color: rgba(56, 189, 248, 0.14);
+                }
+
+            .lesson-item.locked-lesson {
+                opacity: 0.82;
+            }
+
+        .lesson-order-badge {
+            width: 34px;
+            height: 34px;
+            border-radius: 0.55rem;
+            background-color: rgba(56, 189, 248, 0.12);
+            color: #38bdf8;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            font-weight: 700;
+            font-size: 0.9rem;
+            flex-shrink: 0;
+        }
+
+        .lesson-check-btn {
+            width: 28px;
+            height: 28px;
+            border-radius: 50%;
+            border: 2px solid #475569;
+            background-color: transparent;
+            color: transparent;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            transition: all 0.2s ease;
+            flex-shrink: 0;
+            padding: 0;
+        }
+
+            .lesson-check-btn:hover {
+                border-color: #22c55e;
+                color: rgba(34, 197, 94, 0.55);
+            }
+
+            .lesson-check-btn.is-done {
+                background-color: #22c55e;
+                border-color: #22c55e;
+                color: #052e16;
+            }
+
+        .progress-track-dark {
+            height: 10px;
+            background-color: #0f172a;
+            border-radius: 999px;
+            overflow: hidden;
+            border: 1px solid #263244;
+        }
+
+        .progress-fill-gradient {
+            height: 100%;
+            background: linear-gradient(90deg, #0284c7 0%, #38bdf8 55%, #22c55e 100%);
+            transition: width 0.35s ease;
+        }
+
+        .certificate-banner {
+            background: linear-gradient(135deg, rgba(34, 197, 94, 0.14), rgba(56, 189, 248, 0.14));
+            border: 1px solid rgba(34, 197, 94, 0.4);
+            border-radius: 0.75rem;
+        }
+
+        .video-stage {
+            background-color: #020617;
+            border-radius: 0.75rem;
+            overflow: hidden;
+            border: 1px solid #334155;
+        }
+
+        .lesson-content-box {
+            background-color: #0f172a;
+            border: 1px solid #263244;
+            border-radius: 0.7rem;
+            white-space: pre-line;
+            line-height: 1.7;
+        }
+
+        .sticky-sidebar-card {
+            position: sticky;
+            top: 90px;
+        }
+
+        .payment-card-preview {
+            background: linear-gradient(135deg, #0f172a 0%, #1e3a5f 55%, #0284c7 100%);
+            border: 1px solid rgba(56, 189, 248, 0.35);
+            border-radius: 0.9rem;
+            padding: 1.25rem;
+            color: #f8fafc;
+        }
+
+        .star-picker {
+            display: inline-flex;
+            gap: 0.35rem;
+            font-size: 1.65rem;
+            cursor: pointer;
+            user-select: none;
+        }
+
+            .star-picker .star-btn {
+                color: #475569;
+                transition: transform 0.15s ease, color 0.15s ease;
+            }
+
+                .star-picker .star-btn:hover {
+                    transform: scale(1.15);
+                }
+
+                .star-picker .star-btn.active,
+                .star-picker .star-btn.hovered {
+                    color: #facc15;
+                }
+
+        .review-item-card {
+            background-color: #111827;
+            border: 1px solid #263244;
+            border-radius: 0.8rem;
+            padding: 1.15rem 1.25rem;
+        }
+
+        .review-avatar {
+            width: 40px;
+            height: 40px;
+            border-radius: 50%;
+            background: rgba(56, 189, 248, 0.15);
+            color: #38bdf8;
+            font-weight: 700;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            flex-shrink: 0;
+        }
+
+        .rating-bar-bg {
+            height: 8px;
+            background-color: #0f172a;
+            border-radius: 999px;
+            overflow: hidden;
+        }
+
+        .rating-bar-fill {
+            height: 100%;
+            background-color: #facc15;
+            border-radius: 999px;
+        }
+    </style>
+}
+
+<!-- Üst Kurs Başlık Alanı -->
+<section class="course-hero py-5">
     <div class="container">
         <nav aria-label="breadcrumb" class="mb-3">
             <ol class="breadcrumb small mb-0">
                 <li class="breadcrumb-item">
                     <a asp-controller="Home" asp-action="Index" class="text-info text-decoration-none">Ana Sayfa</a>
                 </li>
-                <li class="breadcrumb-item text-secondary">@(Model.Category?.Name ?? "Genel")</li>
-                <li class="breadcrumb-item active text-light">@Model.Title</li>
+                @if (Model.Category != null)
+                {
+                    <li class="breadcrumb-item">
+                        <a asp-controller="Home" asp-action="Index" asp-route-categoryId="@Model.CategoryId" class="text-info text-decoration-none">
+                            @Model.Category.Name
+                        </a>
+                    </li>
+                }
+                <li class="breadcrumb-item active text-secondary" aria-current="page">@Model.Title</li>
             </ol>
         </nav>
 
-        <div class="row g-4 align-items-start">
-            <!-- Sol: Kurs Bilgileri ve Müfredat -->
+        <div class="row align-items-center gy-4">
             <div class="col-lg-8">
                 <div class="d-flex flex-wrap gap-2 mb-3">
-                    <span class="badge bg-info bg-opacity-10 text-info border border-info border-opacity-25">
-                        @(Model.Category?.Name ?? "Genel")
-                    </span>
-                    <span class="badge bg-secondary bg-opacity-25 text-light border border-secondary border-opacity-50">
-                        Seviye: @levelText
-                    </span>
+                    @if (Model.Category != null)
+                    {
+                        <span class="badge bg-info bg-opacity-10 text-info border border-info border-opacity-25 px-3 py-2">
+                            <i class="bi bi-tag me-1"></i> @Model.Category.Name
+                        </span>
+                    }
+                    <span class="badge @levelClass px-3 py-2">@Model.Level</span>
+                    @if (isEnrolled)
+                    {
+                        <span class="badge bg-success bg-opacity-10 text-success border border-success border-opacity-25 px-3 py-2">
+                            <i class="bi bi-check-circle-fill me-1"></i> Bu Kursa Kayıtlısınız
+                        </span>
+                    }
+                    else if (isAdmin)
+                    {
+                        <span class="badge bg-warning bg-opacity-10 text-warning border border-warning border-opacity-25 px-3 py-2">
+                            <i class="bi bi-shield-check me-1"></i> Yönetici Tam Erişimi
+                        </span>
+                    }
                     @if (!Model.IsPublished)
                     {
-                        <span class="badge bg-warning text-dark">Taslak (Sadece Admin Görür)</span>
+                        <span class="badge bg-secondary bg-opacity-25 text-light border border-secondary border-opacity-25 px-3 py-2">
+                            <i class="bi bi-eye-slash me-1"></i> Taslak
+                        </span>
                     }
                 </div>
 
-                <h1 class="fw-bold text-light mb-3">@Model.Title</h1>
+                <h1 class="display-6 fw-bold text-white mb-3">@Model.Title</h1>
 
-                <p class="text-secondary fs-6 mb-4" style="white-space: pre-line;">
-                    @(string.IsNullOrWhiteSpace(Model.Description) ? "Bu kurs için henüz detaylı açıklama girilmedi." : Model.Description)
+                <p class="text-secondary fs-6 mb-4">
+                    @(string.IsNullOrWhiteSpace(Model.Description)
+                        ? "Bu kurs kapsamında temelden uygulamaya kadar tüm konular adım adım işlenmektedir."
+                        : Model.Description)
                 </p>
 
-                <div class="d-flex flex-wrap gap-4 small text-secondary mb-4">
-                    <span><i class="bi bi-person-video3 text-info me-1"></i>Eğitmen: <strong class="text-light">@Model.InstructorName</strong></span>
-                    <span><i class="bi bi-play-btn text-info me-1"></i><strong class="text-light">@lessons.Count</strong> Ders</span>
-                    <span><i class="bi bi-clock text-info me-1"></i><strong class="text-light">@totalMinutes</strong> Dakika</span>
-                    <span><i class="bi bi-eye text-success me-1"></i><strong class="text-light">@previewCount</strong> Ücretsiz Önizleme</span>
+                <div class="d-flex flex-wrap align-items-center gap-4 text-secondary small">
+                    <a href="#degerlendirmeler" class="text-decoration-none d-inline-flex align-items-center gap-1">
+                        <i class="bi bi-star-fill text-warning"></i>
+                        <strong class="text-white">@(reviewCount > 0 ? averageRating.ToString("0.0") : "Yeni")</strong>
+                        <span class="text-secondary">(@reviewCount değerlendirme)</span>
+                    </a>
+                    <span><i class="bi bi-people text-info me-1"></i> <strong class="text-light">@enrolledStudentCount</strong> Öğrenci</span>
+                    <span><i class="bi bi-person-badge text-info me-1"></i> Eğitmen: <strong class="text-light">@Model.InstructorName</strong></span>
+                    <span><i class="bi bi-play-circle text-info me-1"></i> <strong class="text-light">@lessons.Count</strong> Ders</span>
+                    <span><i class="bi bi-clock text-warning me-1"></i> <strong class="text-light">@FormatDuration(totalMinutes)</strong></span>
+                </div>
+            </div>
+        </div>
+    </div>
+</section>
+
+<!-- Ana İçerik: Oynatıcı + Müfredat + Değerlendirmeler & Sağ Bilgi Kartı -->
+<section class="py-5">
+    <div class="container">
+        <div class="row g-4">
+            <!-- Sol Sütun -->
+            <div class="col-lg-8">
+                <!-- Canlı Ders Oynatıcı Paneli -->
+                <div id="lessonPlayerCard" class="card card-dark p-4 mb-4 d-none">
+                    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+                        <div>
+                            <span class="badge bg-info bg-opacity-10 text-info border border-info border-opacity-25 mb-1" id="playerLessonOrder">
+                                Ders #1
+                            </span>
+                            <h5 class="fw-bold text-white mb-0" id="playerLessonTitle">Ders Başlığı</h5>
+                        </div>
+                        <div class="d-flex align-items-center gap-2">
+                            <span class="badge bg-secondary bg-opacity-25 text-light" id="playerLessonDuration">0 dk</span>
+                            <button type="button" class="btn btn-outline-secondary btn-sm" onclick="closeLessonPlayer()" title="Oynatıcıyı Kapat">
+                                <i class="bi bi-x-lg"></i>
+                            </button>
+                        </div>
+                    </div>
+
+                    <div id="playerVideoContainer" class="video-stage mb-3"></div>
+
+                    <div id="playerContentWrapper" class="d-none mb-3">
+                        <h6 class="text-info small fw-semibold mb-2">
+                            <i class="bi bi-file-text me-1"></i> Ders Notları ve Açıklama
+                        </h6>
+                        <div id="playerLessonContent" class="lesson-content-box p-3 text-light small"></div>
+                    </div>
+
+                    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 pt-3 border-top border-secondary border-opacity-25">
+                        <button type="button" id="btnPrevLesson" class="btn btn-outline-light btn-sm" onclick="navigateLesson(-1)">
+                            <i class="bi bi-chevron-left me-1"></i> Önceki Ders
+                        </button>
+
+                        <div class="d-flex align-items-center gap-2">
+                            @if (hasFullAccess)
+                            {
+                                <button type="button" id="btnToggleActiveLessonComplete"
+                                        class="btn btn-outline-success btn-sm fw-semibold"
+                                        onclick="toggleActiveLessonComplete()">
+                                    <i class="bi bi-check2-circle me-1"></i> Tamamlandı İşaretle
+                                </button>
+                            }
+                            <button type="button" id="btnNextLesson" class="btn btn-info text-dark fw-semibold btn-sm" onclick="navigateLesson(1)">
+                                Sonraki Ders <i class="bi bi-chevron-right ms-1"></i>
+                            </button>
+                        </div>
+                    </div>
                 </div>
 
                 <!-- Kurs Müfredatı -->
-                <div class="card-surface p-4 mt-4">
-                    <div class="d-flex justify-content-between align-items-center mb-3">
-                        <h5 class="fw-bold mb-0">
-                            <i class="bi bi-list-ol text-info me-2"></i>Kurs Müfredatı
-                        </h5>
-                        <span class="small text-secondary">@lessons.Count ders • @totalMinutes dk</span>
+                <div class="card card-dark p-4 mb-4">
+                    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+                        <div>
+                            <h4 class="fw-bold text-white mb-1">
+                                <i class="bi bi-list-ul text-info me-2"></i>Kurs Müfredatı
+                            </h4>
+                            <small class="text-secondary">
+                                @lessons.Count ders • Toplam @FormatDuration(totalMinutes)
+                                @if (!hasFullAccess && freePreviewCount > 0)
+                                {
+                                    <span> • @freePreviewCount ücretsiz önizleme dersi</span>
+                                }
+                            </small>
+                        </div>
+
+                        @if (resumeLesson != null)
+                        {
+                            <button type="button" class="btn btn-info text-dark fw-semibold btn-sm px-3"
+                                    onclick="openLesson(@resumeLesson.Id)">
+                                <i class="bi bi-play-fill me-1"></i>
+                                @if (!hasFullAccess)
+                                {
+                                    <span>Ücretsiz Önizlemeyi İzle</span>
+                                }
+                                else if (completedLessonCount > 0 && !isCourseCompleted)
+                                {
+                                    <span>Kaldığın Yerden Devam Et</span>
+                                }
+                                else
+                                {
+                                    <span>İlk Dersi Başlat</span>
+                                }
+                            </button>
+                        }
                     </div>
 
-                    @if (!lessons.Any())
+                    <!-- Canlı İlerleme Çubuğu (Kayıtlı Öğrenci / Admin) -->
+                    @if (hasFullAccess && lessons.Any())
                     {
-                        <div class="text-center py-4 text-secondary small">
-                            Bu kursa henüz ders eklenmemiştir.
+                        <div class="p-3 rounded-3 mb-4" style="background-color: #111827; border: 1px solid #263244;">
+                            <div class="d-flex justify-content-between align-items-center small mb-2">
+                                <span class="text-light fw-semibold">
+                                    <i class="bi bi-graph-up-arrow text-info me-1"></i> Kurs İlerlemeniz
+                                </span>
+                                <span>
+                                    <strong id="courseProgressCountText" class="text-light">@completedLessonCount / @lessons.Count</strong>
+                                    <span class="text-secondary"> ders</span>
+                                    <span class="badge bg-info bg-opacity-10 text-info border border-info border-opacity-25 ms-2" id="courseProgressPctText">
+                                        %@progressPercentage
+                                    </span>
+                                </span>
+                            </div>
+                            <div class="progress-track-dark">
+                                <div id="courseProgressBar" class="progress-fill-gradient" style="width: @progressPercentage%;"></div>
+                            </div>
+
+                            <!-- %100 Tamamlanınca Açılan Sertifika Şeridi -->
+                            <div id="certificateActionBox" class="certificate-banner p-3 mt-3 @(isCourseCompleted ? "d-flex" : "d-none") flex-wrap justify-content-between align-items-center gap-2">
+                                <div class="d-flex align-items-center gap-2">
+                                    <i class="bi bi-award-fill text-warning fs-4"></i>
+                                    <div>
+                                        <div class="fw-bold text-white small">Tebrikler! Bu kursu %100 tamamladınız.</div>
+                                        <div class="text-secondary" style="font-size: 0.78rem;">Başarı sertifikanızı görüntüleyebilir veya PDF olarak yazdırabilirsiniz.</div>
+                                    </div>
+                                </div>
+                                <a asp-controller="Home" asp-action="Certificate" asp-route-courseId="@Model.Id"
+                                   class="btn btn-success btn-sm fw-semibold px-3">
+                                    <i class="bi bi-patch-check-fill me-1"></i> Sertifikamı Görüntüle
+                                </a>
+                            </div>
                         </div>
                     }
-                    else
+
+                    @if (lessons.Any())
                     {
-                        <div class="list-group list-group-flush">
+                        <div class="d-flex flex-column gap-2" id="curriculumList">
                             @foreach (var lesson in lessons)
                             {
-                                <div class="list-group-item bg-transparent text-light border-secondary border-opacity-25 px-0 py-3 d-flex flex-wrap justify-content-between align-items-center gap-2">
-                                    <div class="d-flex align-items-center gap-3">
-                                        <span class="badge bg-dark border border-secondary text-info rounded-pill px-2 py-1">
-                                            @lesson.OrderIndex
-                                        </span>
-                                        <div>
-                                            <div class="fw-semibold">@lesson.Title</div>
-                                            <small class="text-secondary">
-                                                <i class="bi bi-clock me-1"></i>@lesson.DurationMinutes dk
+                                var canWatch = hasFullAccess || lesson.IsFreePreview;
+                                var isDone = hasFullAccess && completedLessonIds.Contains(lesson.Id);
+
+                                <div class="lesson-item d-flex justify-content-between align-items-center gap-3 @(canWatch ? "" : "locked-lesson") @(isDone ? "completed-lesson" : "")"
+                                     id="lesson-card-@lesson.Id"
+                                     data-lesson-id="@lesson.Id"
+                                     data-can-watch="@(canWatch ? "true" : "false")"
+                                     onclick="openLesson(@lesson.Id)">
+                                    <div class="d-flex align-items-center gap-3 min-w-0">
+                                        @if (hasFullAccess)
+                                        {
+                                            <button type="button"
+                                                    id="lesson-check-@lesson.Id"
+                                                    class="lesson-check-btn @(isDone ? "is-done" : "")"
+                                                    onclick="toggleLessonProgress(@lesson.Id, event)"
+                                                    title="@(isDone ? "Tamamlandı işaretini kaldır" : "Tamamlandı olarak işaretle")">
+                                                <i class="bi bi-check-lg fw-bold"></i>
+                                            </button>
+                                        }
+                                        <span class="lesson-order-badge">@lesson.OrderIndex</span>
+                                        <div class="min-w-0">
+                                            <div class="fw-semibold text-light text-truncate">
+                                                @lesson.Title
+                                            </div>
+                                            <div class="d-flex flex-wrap align-items-center gap-2 mt-1">
+                                                <small class="text-secondary">
+                                                    <i class="bi bi-clock me-1"></i>@lesson.DurationMinutes dk
+                                                </small>
                                                 @if (!string.IsNullOrWhiteSpace(lesson.VideoUrl))
                                                 {
-                                                    <span class="ms-2"><i class="bi bi-camera-video me-1"></i>Video</span>
+                                                    <small class="text-info">
+                                                        <i class="bi bi-camera-video me-1"></i>Video
+                                                    </small>
                                                 }
-                                                @if (!string.IsNullOrWhiteSpace(lesson.Content))
+                                                @if (lesson.IsFreePreview)
                                                 {
-                                                    <span class="ms-2"><i class="bi bi-file-text me-1"></i>Ders Notu</span>
+                                                    <span class="badge bg-success bg-opacity-10 text-success border border-success border-opacity-25">
+                                                        Ücretsiz Önizleme
+                                                    </span>
                                                 }
-                                            </small>
+                                                <span id="lesson-done-badge-@lesson.Id"
+                                                      class="badge bg-success bg-opacity-10 text-success border border-success border-opacity-25 @(isDone ? "" : "d-none")">
+                                                    <i class="bi bi-check2 me-1"></i>Tamamlandı
+                                                </span>
+                                            </div>
                                         </div>
                                     </div>
 
-                                    <div>
-                                        @if (lesson.IsFreePreview)
+                                    <div class="flex-shrink-0">
+                                        @if (canWatch)
                                         {
-                                            <button type="button" class="btn btn-outline-success btn-sm"
-                                                    onclick="openPublicLessonPreview(@lesson.Id)">
-                                                <i class="bi bi-play-fill me-1"></i>Ücretsiz Önizle
-                                            </button>
+                                            <span class="btn btn-outline-info btn-sm">
+                                                <i class="bi bi-play-fill me-1"></i> İzle
+                                            </span>
                                         }
-                                        else if (User.IsInRole("Admin"))
+                                        else if (!isAuthenticated)
                                         {
-                                            <button type="button" class="btn btn-outline-info btn-sm"
-                                                    onclick="openPublicLessonPreview(@lesson.Id)">
-                                                <i class="bi bi-shield-check me-1"></i>Admin Önizle
-                                            </button>
+                                            <span class="badge bg-secondary bg-opacity-25 text-secondary border border-secondary border-opacity-25 px-3 py-2">
+                                                <i class="bi bi-lock-fill me-1"></i> Giriş Gerekli
+                                            </span>
+                                        }
+                                        else if (isPaidCourse)
+                                        {
+                                            <span class="badge bg-warning bg-opacity-10 text-warning border border-warning border-opacity-25 px-3 py-2">
+                                                <i class="bi bi-lock-fill me-1"></i> Satın Alma Gerekli
+                                            </span>
                                         }
                                         else
                                         {
-                                            <span class="badge bg-secondary bg-opacity-25 text-secondary border border-secondary border-opacity-25 px-2 py-1">
-                                                <i class="bi bi-lock-fill me-1"></i>Kilitli
+                                            <span class="badge bg-info bg-opacity-10 text-info border border-info border-opacity-25 px-3 py-2">
+                                                <i class="bi bi-lock-fill me-1"></i> Kayıt Gerekli
                                             </span>
                                         }
                                     </div>
@@ -119,162 +531,997 @@
                             }
                         </div>
                     }
-                </div>
-            </div>
-
-            <!-- Sağ: Kurs Kartı -->
-            <div class="col-lg-4">
-                <div class="card-surface overflow-hidden">
-                    @if (!string.IsNullOrWhiteSpace(Model.ImageUrl))
+                    else
                     {
-                        <img src="@Model.ImageUrl" alt="@Model.Title" class="w-100" style="height: 215px; object-fit: cover;" />
+                        <div class="text-center py-5 text-secondary">
+                            <i class="bi bi-collection-play display-5 d-block mb-2"></i>
+                            <p class="mb-0">Bu kursa henüz ders eklenmemiş.</p>
+                        </div>
+                    }
+                </div>
+
+                <!-- Öğrenci Değerlendirmeleri & Puanlama Bölümü -->
+                <div id="degerlendirmeler" class="card card-dark p-4">
+                    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4">
+                        <div>
+                            <h4 class="fw-bold text-white mb-1">
+                                <i class="bi bi-star-half text-warning me-2"></i>Öğrenci Değerlendirmeleri
+                            </h4>
+                            <small class="text-secondary">Kursa kayıtlı öğrencilerin puanları ve yorumları</small>
+                        </div>
+                    </div>
+
+                    <!-- Ortalama Puan & Yıldız Dağılımı -->
+                    <div class="row g-4 align-items-center pb-4 mb-4 border-bottom border-secondary border-opacity-25">
+                        <div class="col-sm-4 text-center">
+                            <div class="display-4 fw-bold text-white mb-1">
+                                @(reviewCount > 0 ? averageRating.ToString("0.0") : "0.0")
+                            </div>
+                            <div class="text-warning fs-5 mb-1">
+                                @for (int s = 1; s <= 5; s++)
+                                {
+                                    if (averageRating >= s)
+                                    {
+                                        <i class="bi bi-star-fill"></i>
+                                    }
+                                    else if (averageRating >= s - 0.5)
+                                    {
+                                        <i class="bi bi-star-half"></i>
+                                    }
+                                    else
+                                    {
+                                        <i class="bi bi-star text-secondary"></i>
+                                    }
+                                }
+                            </div>
+                            <small class="text-secondary">@reviewCount değerlendirme</small>
+                        </div>
+
+                        <div class="col-sm-8">
+                            @for (int star = 5; star >= 1; star--)
+                            {
+                                var countForStar = reviews.Count(r => r.Rating == star);
+                                var pct = reviewCount > 0 ? (int)Math.Round((countForStar * 100.0) / reviewCount) : 0;
+                                <div class="d-flex align-items-center gap-2 mb-2 small">
+                                    <span class="text-secondary" style="width: 48px;">@star Yıldız</span>
+                                    <div class="rating-bar-bg flex-grow-1">
+                                        <div class="rating-bar-fill" style="width: @pct%;"></div>
+                                    </div>
+                                    <span class="text-secondary text-end" style="width: 36px;">%@pct</span>
+                                </div>
+                            }
+                        </div>
+                    </div>
+
+                    <!-- Değerlendirme Formu (Kayıtlı Öğrenci veya Admin) -->
+                    @if (hasFullAccess)
+                    {
+                        <div class="p-3 p-md-4 rounded-3 mb-4" style="background-color: #111827; border: 1px solid #263244;">
+                            <div class="d-flex justify-content-between align-items-center mb-3">
+                                <h6 class="fw-semibold text-white mb-0">
+                                    <i class="bi bi-pencil-square text-info me-2"></i>
+                                    @(currentUserReview != null ? "Değerlendirmenizi Güncelleyin" : "Bu Kursu Değerlendirin")
+                                </h6>
+                                @if (currentUserReview != null)
+                                {
+                                    <button type="button" class="btn btn-outline-danger btn-sm"
+                                            onclick="deleteReview(@currentUserReview.Id)">
+                                        <i class="bi bi-trash me-1"></i> Yorumumu Sil
+                                    </button>
+                                }
+                            </div>
+
+                            <form id="reviewForm" onsubmit="submitReview(event)">
+                                <div class="mb-3">
+                                    <label class="form-label small text-secondary d-block mb-1">Puanınız</label>
+                                    <div class="d-flex align-items-center gap-3">
+                                        <div class="star-picker" id="starPicker">
+                                            @for (int i = 1; i <= 5; i++)
+                                            {
+                                                <i class="bi @(i <= initialSelectedRating ? "bi-star-fill active" : "bi-star") star-btn"
+                                                   data-value="@i"
+                                                   onmouseenter="hoverStars(@i)"
+                                                   onmouseleave="resetStarHover()"
+                                                   onclick="selectRating(@i)"></i>
+                                            }
+                                        </div>
+                                        <span id="ratingLabelText" class="small text-warning fw-semibold">
+                                            @(initialSelectedRating > 0 ? $"{initialSelectedRating} / 5" : "Yıldız seçin")
+                                        </span>
+                                    </div>
+                                    <input type="hidden" id="reviewRatingInput" value="@initialSelectedRating" />
+                                </div>
+
+                                <div class="mb-3">
+                                    <label class="form-label small text-secondary">Yorumunuz (İsteğe bağlı)</label>
+                                    <textarea id="reviewCommentInput" rows="3" maxlength="1000"
+                                              class="form-control bg-dark border-secondary text-light"
+                                              placeholder="Kurs içeriği, anlatım kalitesi ve size kattıkları hakkında düşüncelerinizi paylaşın...">@(currentUserReview?.Comment)</textarea>
+                                </div>
+
+                                <div class="d-flex justify-content-between align-items-center">
+                                    <small class="text-secondary">En fazla 1000 karakter</small>
+                                    <button type="submit" id="btnSubmitReview" class="btn btn-info text-dark fw-semibold btn-sm px-4">
+                                        <i class="bi bi-send me-1"></i>
+                                        @(currentUserReview != null ? "Değerlendirmeyi Güncelle" : "Değerlendirmeyi Gönder")
+                                    </button>
+                                </div>
+                            </form>
+                        </div>
                     }
                     else
                     {
-                        <div class="course-thumb-placeholder" style="height: 215px;">
-                            <i class="bi bi-journal-code display-3 opacity-50"></i>
+                        <div class="alert bg-info bg-opacity-10 border border-info border-opacity-25 text-info small mb-4">
+                            <i class="bi bi-info-circle me-2"></i>
+                            Bu kursu puanlamak ve yorum bırakmak için önce kursa kayıt olmalısınız.
                         </div>
                     }
 
-                    <div class="p-4">
-                        <div class="fs-3 fw-bold mb-3 @(Model.Price == 0 ? "text-success" : "text-light")">
-                            @(Model.Price == 0 ? "Ücretsiz" : $"{Model.Price:N2} ₺")
-                        </div>
+                    <!-- Yorum Listesi -->
+                    @if (reviews.Any())
+                    {
+                        <div class="d-flex flex-column gap-3">
+                            @foreach (var review in reviews)
+                            {
+                                var reviewerName = !string.IsNullOrWhiteSpace(review.User?.FullName)
+                                    ? review.User.FullName
+                                    : (review.User?.UserName ?? "Öğrenci");
+                                var avatarLetter = reviewerName.Length > 0 ? reviewerName.Substring(0, 1).ToUpper() : "Ö";
+                                var canDelete = isAdmin || (currentUserId > 0 && review.UserId == currentUserId);
+                                var reviewDate = review.UpdatedDate ?? review.CreatedDate;
 
-                        @if (User.IsInRole("Admin"))
+                                <div class="review-item-card">
+                                    <div class="d-flex justify-content-between align-items-start gap-2 mb-2">
+                                        <div class="d-flex align-items-center gap-3">
+                                            <div class="review-avatar">@avatarLetter</div>
+                                            <div>
+                                                <div class="fw-semibold text-white">
+                                                    @reviewerName
+                                                    @if (currentUserId > 0 && review.UserId == currentUserId)
+                                                    {
+                                                        <span class="badge bg-info bg-opacity-10 text-info border border-info border-opacity-25 ms-1">Siz</span>
+                                                    }
+                                                </div>
+                                                <div class="d-flex align-items-center gap-2 small">
+                                                    <span class="text-warning">
+                                                        @for (int s = 1; s <= 5; s++)
+                                                        {
+                                                            <i class="bi @(s <= review.Rating ? "bi-star-fill" : "bi-star text-secondary")"></i>
+                                                        }
+                                                    </span>
+                                                    <span class="text-secondary">
+                                                        @reviewDate.ToString("dd.MM.yyyy HH:mm")@(review.UpdatedDate.HasValue ? " (düzenlendi)" : "")
+                                                    </span>
+                                                </div>
+                                            </div>
+                                        </div>
+
+                                        @if (canDelete)
+                                        {
+                                            <button type="button" class="btn btn-outline-danger btn-sm py-0 px-2"
+                                                    onclick="deleteReview(@review.Id)" title="Değerlendirmeyi Sil">
+                                                <i class="bi bi-trash small"></i>
+                                            </button>
+                                        }
+                                    </div>
+
+                                    @if (!string.IsNullOrWhiteSpace(review.Comment))
+                                    {
+                                        <p class="text-light small mb-0 mt-2" style="white-space: pre-line; line-height: 1.65;">@review.Comment</p>
+                                    }
+                                    else
+                                    {
+                                        <p class="text-secondary small fst-italic mb-0 mt-2">Yalnızca yıldız puanı verildi.</p>
+                                    }
+                                </div>
+                            }
+                        </div>
+                    }
+                    else
+                    {
+                        <div class="text-center py-4 text-secondary">
+                            <i class="bi bi-chat-square-text display-6 d-block mb-2"></i>
+                            <p class="small mb-0">Bu kurs için henüz değerlendirme yapılmamış. İlk değerlendirmeyi siz yapabilirsiniz.</p>
+                        </div>
+                    }
+                </div>
+            </div>
+
+            <!-- Sağ Sütun: Kurs Özet & Satın Alma / Kayıt Kartı -->
+            <div class="col-lg-4">
+                <div class="card card-dark overflow-hidden sticky-sidebar-card">
+                    <div style="height: 210px; background: linear-gradient(135deg, #0f172a, #0c4a6e);">
+                        @if (!string.IsNullOrWhiteSpace(Model.ImageUrl))
                         {
-                            <a asp-controller="AdminCourse" asp-action="Details" asp-route-id="@Model.Id"
-                               class="btn btn-info text-dark fw-semibold w-100 py-2 mb-2">
-                                <i class="bi bi-gear me-1"></i> Admin Panelinde Yönet
-                            </a>
-                        }
-                        else if (User.Identity?.IsAuthenticated == true)
-                        {
-                            <button type="button" class="btn btn-info text-dark fw-semibold w-100 py-2 mb-2"
-                                    onclick="alert('Kursa kayıt ve ilerleme takibi modülü final sürümünde aktif edilecektir. Şu an ücretsiz önizleme derslerini izleyebilirsiniz.')">
-                                <i class="bi bi-check2-circle me-1"></i> Kursa Katıl
-                            </button>
+                            <img src="@Model.ImageUrl" alt="@Model.Title" class="w-100 h-100" style="object-fit: cover;" />
                         }
                         else
                         {
-                            <a asp-controller="Account" asp-action="Register"
-                               class="btn btn-info text-dark fw-semibold w-100 py-2 mb-2">
-                                <i class="bi bi-person-plus me-1"></i> Kayıt Ol ve Başla
-                            </a>
-                            <a asp-controller="Account" asp-action="Login"
-                               class="btn btn-outline-light w-100 btn-sm py-2">
-                                Zaten hesabın var mı? Giriş Yap
+                            <div class="w-100 h-100 d-flex align-items-center justify-content-center text-info opacity-75">
+                                <i class="bi bi-mortarboard display-3"></i>
+                            </div>
+                        }
+                    </div>
+
+                    <div class="p-4">
+                        <div class="d-flex justify-content-between align-items-center mb-3">
+                            @if (!isPaidCourse)
+                            {
+                                <span class="fs-3 fw-bold text-success">Ücretsiz</span>
+                            }
+                            else
+                            {
+                                <span class="fs-3 fw-bold text-white">₺@Model.Price.ToString("N2")</span>
+                            }
+                            <span class="badge @levelClass">@Model.Level</span>
+                        </div>
+
+                        @if (hasFullAccess && lessons.Any())
+                        {
+                            <div class="mb-3">
+                                <div class="d-flex justify-content-between small mb-1">
+                                    <span class="text-secondary">Tamamlanma</span>
+                                    <strong id="sidebarProgressText" class="text-info">%@progressPercentage</strong>
+                                </div>
+                                <div class="progress-track-dark" style="height: 7px;">
+                                    <div id="sidebarProgressBar" class="progress-fill-gradient" style="width: @progressPercentage%;"></div>
+                                </div>
+                            </div>
+
+                            <a id="sidebarCertificateBtn"
+                               asp-controller="Home" asp-action="Certificate" asp-route-courseId="@Model.Id"
+                               class="btn btn-success fw-semibold w-100 mb-2 py-2 @(isCourseCompleted ? "" : "d-none")">
+                                <i class="bi bi-award-fill me-1"></i> Başarı Sertifikamı Görüntüle
                             </a>
                         }
 
-                        <ul class="list-unstyled small text-secondary mt-4 mb-0 d-grid gap-2">
-                            <li><i class="bi bi-check-circle text-info me-2"></i>@lessons.Count adet müfredat dersi</li>
-                            <li><i class="bi bi-check-circle text-info me-2"></i>Toplam @totalMinutes dakika eğitim içeriği</li>
-                            <li><i class="bi bi-check-circle text-info me-2"></i>@previewCount adet ücretsiz önizleme dersi</li>
-                            <li><i class="bi bi-check-circle text-info me-2"></i>Ömür boyu çevrimiçi erişim</li>
+                        @if (isEnrolled)
+                        {
+                            <div class="alert alert-success bg-success bg-opacity-10 border-success border-opacity-25 text-success small py-2 px-3 mb-3">
+                                <i class="bi bi-patch-check-fill me-1"></i>
+                                Kursa kayıtlısınız@(enrolledDate.HasValue ? $" ({enrolledDate.Value:dd.MM.yyyy})" : ""). Tüm dersler açık.
+                            </div>
+
+                            if (resumeLesson != null)
+                            {
+                                <button type="button" class="btn btn-info text-dark fw-semibold w-100 mb-2 py-2"
+                                        onclick="openLesson(@resumeLesson.Id)">
+                                    <i class="bi bi-play-circle-fill me-1"></i>
+                                    @(completedLessonCount > 0 && !isCourseCompleted ? "Kaldığın Yerden Devam Et" : "Derslere Devam Et")
+                                </button>
+                            }
+
+                            <a asp-controller="Home" asp-action="StudentPortal" class="btn btn-outline-light w-100 btn-sm">
+                                <i class="bi bi-collection-play me-1"></i> Öğrenci Portalım
+                            </a>
+                        }
+                        else if (isAdmin)
+                        {
+                            <div class="alert alert-warning bg-warning bg-opacity-10 border-warning border-opacity-25 text-warning small py-2 px-3 mb-3">
+                                <i class="bi bi-shield-check me-1"></i>
+                                Yönetici olarak tüm dersleri önizleyebilirsiniz.
+                            </div>
+
+                            if (resumeLesson != null)
+                            {
+                                <button type="button" class="btn btn-info text-dark fw-semibold w-100 mb-2 py-2"
+                                        onclick="openLesson(@resumeLesson.Id)">
+                                    <i class="bi bi-play-circle-fill me-1"></i> Dersleri Önizle
+                                </button>
+                            }
+
+                            if (isPaidCourse)
+                            {
+                                <button type="button" class="btn btn-outline-success w-100 btn-sm"
+                                        onclick="openPurchaseModal()">
+                                    <i class="bi bi-credit-card me-1"></i> Satın Alma Akışını Test Et
+                                </button>
+                            }
+                            else
+                            {
+                                <button type="button" id="btnEnrollFree" class="btn btn-outline-success w-100 btn-sm"
+                                        onclick="enrollFreeCourse()">
+                                    <i class="bi bi-plus-circle me-1"></i> Portalıma Ekle (Test)
+                                </button>
+                            }
+                        }
+                        else if (isAuthenticated)
+                        {
+                            if (isPaidCourse)
+                            {
+                                <button type="button" class="btn btn-info text-dark fw-semibold w-100 mb-2 py-2"
+                                        onclick="openPurchaseModal()">
+                                    <i class="bi bi-cart-check-fill me-1"></i> Kursu Satın Al (₺@Model.Price.ToString("N2"))
+                                </button>
+                                <div class="text-center text-secondary small mb-2">
+                                    <i class="bi bi-shield-lock me-1"></i> Ödeme sonrası tüm dersler anında açılır
+                                </div>
+                            }
+                            else
+                            {
+                                <button type="button" id="btnEnrollFree" class="btn btn-success fw-semibold w-100 mb-2 py-2"
+                                        onclick="enrollFreeCourse()">
+                                    <i class="bi bi-check2-circle me-1"></i> Kursa Ücretsiz Kayıt Ol
+                                </button>
+                                <div class="text-center text-secondary small mb-2">
+                                    <i class="bi bi-unlock me-1"></i> Tek tıkla tüm derslere erişim kazanın
+                                </div>
+                            }
+
+                            if (resumeLesson != null)
+                            {
+                                <button type="button" class="btn btn-outline-light w-100 btn-sm"
+                                        onclick="openLesson(@resumeLesson.Id)">
+                                    <i class="bi bi-play-fill me-1"></i> Ücretsiz Önizlemeyi İzle
+                                </button>
+                            }
+                        }
+                        else
+                        {
+                            <a asp-controller="Account" asp-action="Login"
+                               asp-route-returnUrl="@Url.Action("CourseDetail", "Home", new { id = Model.Id })"
+                               class="btn btn-info text-dark fw-semibold w-100 mb-2 py-2">
+                                <i class="bi bi-box-arrow-in-right me-1"></i>
+                                @(isPaidCourse ? "Satın Almak İçin Giriş Yap" : "Ücretsiz Kayıt İçin Giriş Yap")
+                            </a>
+                            <a asp-controller="Account" asp-action="Register" class="btn btn-outline-light w-100 btn-sm">
+                                <i class="bi bi-person-plus me-1"></i> Yeni Hesap Oluştur
+                            </a>
+                        }
+
+                        <hr class="border-secondary border-opacity-25 my-4" />
+
+                        <h6 class="fw-semibold text-white mb-3">Bu Kursa Neler Dahil?</h6>
+                        <ul class="list-unstyled small text-secondary d-flex flex-column gap-2 mb-0">
+                            <li><i class="bi bi-check2-circle text-info me-2"></i> @lessons.Count adet sıralı video ders</li>
+                            <li><i class="bi bi-check2-circle text-info me-2"></i> Toplam @FormatDuration(totalMinutes) eğitim içeriği</li>
+                            <li><i class="bi bi-check2-circle text-info me-2"></i> @freePreviewCount ücretsiz önizleme dersi</li>
+                            <li><i class="bi bi-award text-warning me-2"></i> Bitirme &amp; Başarı Sertifikası</li>
+                            <li><i class="bi bi-check2-circle text-info me-2"></i> @enrolledStudentCount kayıtlı öğrenci</li>
+                            <li><i class="bi bi-check2-circle text-info me-2"></i> Eğitmen: @Model.InstructorName</li>
                         </ul>
                     </div>
                 </div>
             </div>
         </div>
+
+        <!-- Benzer Kurslar -->
+        @if (relatedCourses.Any())
+        {
+            <div class="mt-5 pt-4 border-top border-secondary border-opacity-25">
+                <div class="d-flex justify-content-between align-items-center mb-3">
+                    <h4 class="fw-bold text-white mb-0">Benzer Kurslar</h4>
+                    <a asp-controller="Home" asp-action="Index" asp-route-categoryId="@Model.CategoryId" class="small text-info text-decoration-none">
+                        Tümünü Gör <i class="bi bi-arrow-right ms-1"></i>
+                    </a>
+                </div>
+
+                <div class="row row-cols-1 row-cols-md-3 g-4">
+                    @foreach (var item in relatedCourses)
+                    {
+                        var itemLessonCount = item.Lessons?.Count ?? 0;
+                        <div class="col">
+                            <div class="course-card h-100 d-flex flex-column">
+                                <a asp-controller="Home" asp-action="CourseDetail" asp-route-id="@item.Id"
+                                   class="d-block text-decoration-none" style="height: 155px; background: #111827; overflow: hidden;">
+                                    @if (!string.IsNullOrWhiteSpace(item.ImageUrl))
+                                    {
+                                        <img src="@item.ImageUrl" alt="@item.Title" class="w-100 h-100" style="object-fit: cover;" />
+                                    }
+                                    else
+                                    {
+                                        <div class="w-100 h-100 d-flex align-items-center justify-content-center text-info opacity-75">
+                                            <i class="bi bi-mortarboard fs-1"></i>
+                                        </div>
+                                    }
+                                </a>
+                                <div class="p-3 d-flex flex-column flex-grow-1">
+                                    <h6 class="fw-semibold mb-2">
+                                        <a asp-controller="Home" asp-action="CourseDetail" asp-route-id="@item.Id" class="text-light text-decoration-none">
+                                            @item.Title
+                                        </a>
+                                    </h6>
+                                    <div class="text-secondary small mb-3">
+                                        <i class="bi bi-person-badge text-info me-1"></i> @item.InstructorName • @itemLessonCount ders
+                                    </div>
+                                    <div class="mt-auto d-flex justify-content-between align-items-center">
+                                        <span class="fw-bold @(item.Price <= 0 ? "text-success" : "text-white")">
+                                            @(item.Price <= 0 ? "Ücretsiz" : $"₺{item.Price:N2}")
+                                        </span>
+                                        <a asp-controller="Home" asp-action="CourseDetail" asp-route-id="@item.Id" class="btn btn-outline-info btn-sm">
+                                            İncele
+                                        </a>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    }
+                </div>
+            </div>
+        }
     </div>
 </section>
 
-<!-- Ders Önizleme Modalı -->
-<div class="modal fade" id="publicLessonModal" tabindex="-1" aria-hidden="true">
-    <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
-        <div class="modal-content bg-dark border border-secondary">
-            <div class="modal-header border-secondary">
-                <h5 class="modal-title fw-semibold" id="previewLessonTitle">Ders Önizleme</h5>
-                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
-            </div>
-            <div class="modal-body">
-                <div id="previewVideoWrapper" class="ratio ratio-16x9 mb-3 d-none rounded overflow-hidden border border-secondary">
-                    <iframe id="previewVideoFrame" src="" allowfullscreen></iframe>
+<!-- Ücretli Kurs Demo Ödeme Modalı -->
+@if (isPaidCourse && isAuthenticated && !isEnrolled)
+{
+    <div class="modal fade" id="purchaseModal" tabindex="-1" aria-labelledby="purchaseModalLabel" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content bg-dark border border-secondary">
+                <div class="modal-header border-secondary border-opacity-50">
+                    <h5 class="modal-title fw-bold text-white" id="purchaseModalLabel">
+                        <i class="bi bi-credit-card-2-front text-info me-2"></i>Kursu Satın Al
+                    </h5>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Kapat"></button>
                 </div>
-                <div id="previewExternalLink" class="mb-3 d-none">
-                    <a id="previewVideoAnchor" href="#" target="_blank" class="btn btn-outline-info btn-sm">
-                        <i class="bi bi-box-arrow-up-right me-1"></i> Videoyu Yeni Sekmede Aç
-                    </a>
-                </div>
-                <div id="previewContentBox" class="p-3 rounded bg-black bg-opacity-25 border border-secondary border-opacity-25 d-none">
-                    <h6 class="text-info small text-uppercase fw-semibold mb-2">Ders Notları</h6>
-                    <div id="previewContentText" class="text-light small" style="white-space: pre-line;"></div>
-                </div>
-                <div id="previewEmptyNotice" class="text-center py-4 text-secondary d-none">
-                    Bu ders için video veya yazılı içerik henüz eklenmemiş.
-                </div>
+
+                <form id="purchaseForm" onsubmit="submitPurchase(event)">
+                    <div class="modal-body">
+                        <div class="payment-card-preview mb-3">
+                            <div class="d-flex justify-content-between align-items-start gap-2 mb-2">
+                                <div>
+                                    <small class="text-info text-uppercase fw-semibold">Sipariş Özeti</small>
+                                    <div class="fw-bold fs-6">@Model.Title</div>
+                                    <small class="opacity-75">Eğitmen: @Model.InstructorName</small>
+                                </div>
+                                <div class="text-end flex-shrink-0">
+                                    <small class="opacity-75 d-block">Toplam</small>
+                                    <span class="fs-4 fw-bold">₺@Model.Price.ToString("N2")</span>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="d-flex justify-content-between align-items-center mb-2">
+                            <span class="small text-secondary">Kart Bilgileri (Demo Ödeme)</span>
+                            <button type="button" class="btn btn-link btn-sm text-info text-decoration-none p-0" onclick="fillDemoCard()">
+                                <i class="bi bi-magic me-1"></i>Test Kartı Doldur
+                            </button>
+                        </div>
+
+                        <div class="mb-3">
+                            <label class="form-label small text-secondary">Kart Üzerindeki Ad Soyad</label>
+                            <input type="text" id="cardHolderName" class="form-control bg-dark border-secondary text-light"
+                                   placeholder="Örn: Ahmet Yılmaz" required />
+                        </div>
+
+                        <div class="mb-3">
+                            <label class="form-label small text-secondary">Kart Numarası</label>
+                            <input type="text" id="cardNumber" class="form-control bg-dark border-secondary text-light"
+                                   placeholder="0000 0000 0000 0000" maxlength="19" oninput="formatCardNumber(this)" required />
+                        </div>
+
+                        <div class="row g-3 mb-3">
+                            <div class="col-6">
+                                <label class="form-label small text-secondary">Son Kullanma (AA/YY)</label>
+                                <input type="text" id="expiryDate" class="form-control bg-dark border-secondary text-light"
+                                       placeholder="08/28" maxlength="5" oninput="formatExpiryDate(this)" required />
+                            </div>
+                            <div class="col-6">
+                                <label class="form-label small text-secondary">CVV</label>
+                                <input type="text" id="cvvCode" class="form-control bg-dark border-secondary text-light"
+                                       placeholder="123" maxlength="4" oninput="this.value = this.value.replace(/\D/g, '')" required />
+                            </div>
+                        </div>
+
+                        <div class="small text-secondary bg-black bg-opacity-25 border border-secondary border-opacity-25 rounded p-2">
+                            <i class="bi bi-info-circle text-info me-1"></i>
+                            Bu ekran proje içi demo ödeme simülasyonudur. Gerçek kart tahsilatı yapılmaz.
+                        </div>
+                    </div>
+
+                    <div class="modal-footer border-secondary border-opacity-50">
+                        <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-dismiss="modal">İptal</button>
+                        <button type="submit" id="btnConfirmPurchase" class="btn btn-info text-dark fw-semibold btn-sm px-4">
+                            <i class="bi bi-lock-fill me-1"></i> ₺@Model.Price.ToString("N2") Öde ve Aç
+                        </button>
+                    </div>
+                </form>
             </div>
         </div>
     </div>
-</div>
+}
 
 @section Scripts {
     <script>
-        function getYoutubeEmbedUrl(url) {
-            if (!url) return null;
-            const patterns = [
+        const currentCourseId = @Model.Id;
+        const certificateUrl = '@Url.Action("Certificate", "Home", new { courseId = Model.Id })';
+        const lessonIds = Array.from(document.querySelectorAll('#curriculumList .lesson-item'))
+            .map(el => parseInt(el.getAttribute('data-lesson-id')));
+
+        const completedLessonSet = new Set(@Html.Raw(JsonSerializer.Serialize(completedLessonIds)));
+
+        let activeLessonId = null;
+        let selectedRating = @initialSelectedRating;
+
+        const ratingTexts = {
+            1: '1 / 5 - Geliştirilmeli',
+            2: '2 / 5 - Orta Altı',
+            3: '3 / 5 - İyi',
+            4: '4 / 5 - Çok İyi',
+            5: '5 / 5 - Mükemmel'
+        };
+
+        // === Ders İlerleme Takibi ===
+        function updatePlayerCompleteButton(lessonId) {
+            const $btn = $('#btnToggleActiveLessonComplete');
+            if (!$btn.length) return;
+
+            const isDone = completedLessonSet.has(lessonId);
+            if (isDone) {
+                $btn.removeClass('btn-outline-success').addClass('btn-success text-white')
+                    .html('<i class="bi bi-check-circle-fill me-1"></i> Tamamlandı');
+            } else {
+                $btn.removeClass('btn-success text-white').addClass('btn-outline-success')
+                    .html('<i class="bi bi-check2-circle me-1"></i> Tamamlandı İşaretle');
+            }
+        }
+
+        function updateProgressUI(completedCount, totalCount, progressPercentage, isCourseCompleted) {
+            $('#courseProgressCountText').text(`${completedCount} / ${totalCount}`);
+            $('#courseProgressPctText').text(`%${progressPercentage}`);
+            $('#courseProgressBar').css('width', `${progressPercentage}%`);
+
+            $('#sidebarProgressText').text(`%${progressPercentage}`);
+            $('#sidebarProgressBar').css('width', `${progressPercentage}%`);
+
+            const $certBox = $('#certificateActionBox');
+            const $sidebarCertBtn = $('#sidebarCertificateBtn');
+
+            if (isCourseCompleted) {
+                $certBox.removeClass('d-none').addClass('d-flex');
+                $sidebarCertBtn.removeClass('d-none');
+            } else {
+                $certBox.addClass('d-none').removeClass('d-flex');
+                $sidebarCertBtn.addClass('d-none');
+            }
+        }
+
+        function toggleActiveLessonComplete() {
+            if (!activeLessonId) return;
+            toggleLessonProgress(activeLessonId);
+        }
+
+        function toggleLessonProgress(lessonId, ev) {
+            if (ev) {
+                ev.stopPropagation();
+            }
+
+            $.ajax({
+                url: '/Home/ToggleLessonProgressAjax',
+                type: 'POST',
+                data: { lessonId: lessonId },
+                success: function (res) {
+                    if (!res.success) {
+                        showToast(res.message || 'İlerleme güncellenemedi.', 'error');
+                        return;
+                    }
+
+                    const $card = $('#lesson-card-' + lessonId);
+                    const $checkBtn = $('#lesson-check-' + lessonId);
+                    const $doneBadge = $('#lesson-done-badge-' + lessonId);
+
+                    if (res.isCompleted) {
+                        completedLessonSet.add(lessonId);
+                        $card.addClass('completed-lesson');
+                        $checkBtn.addClass('is-done').attr('title', 'Tamamlandı işaretini kaldır');
+                        $doneBadge.removeClass('d-none');
+                    } else {
+                        completedLessonSet.delete(lessonId);
+                        $card.removeClass('completed-lesson');
+                        $checkBtn.removeClass('is-done').attr('title', 'Tamamlandı olarak işaretle');
+                        $doneBadge.addClass('d-none');
+                    }
+
+                    if (activeLessonId === lessonId) {
+                        updatePlayerCompleteButton(lessonId);
+                    }
+
+                    updateProgressUI(
+                        res.completedCount,
+                        res.totalCount,
+                        res.progressPercentage,
+                        res.isCourseCompleted
+                    );
+
+                    if (res.isCompleted && res.isCourseCompleted) {
+                        Swal.fire({
+                            icon: 'success',
+                            title: 'Tebrikler! Kursu Tamamladınız!',
+                            text: 'Tüm dersleri bitirdiniz. Başarı sertifikanız oluşturuldu.',
+                            showCancelButton: true,
+                            confirmButtonColor: '#22c55e',
+                            cancelButtonColor: '#475569',
+                            confirmButtonText: 'Sertifikamı Görüntüle',
+                            cancelButtonText: 'Kurs Sayfasında Kal',
+                            background: '#111827',
+                            color: '#f8fafc'
+                        }).then((result) => {
+                            if (result.isConfirmed) {
+                                window.location.href = certificateUrl;
+                            }
+                        });
+                    } else {
+                        showToast(res.message, 'success');
+                    }
+                },
+                error: function () {
+                    showToast('İlerleme kaydedilirken bir hata oluştu.', 'error');
+                }
+            });
+        }
+
+        // === Yıldız Puanlama & Yorumlar ===
+        function paintStars(val, isHover) {
+            $('#starPicker .star-btn').each(function () {
+                const starVal = parseInt($(this).data('value'));
+                $(this).removeClass('bi-star bi-star-fill active hovered');
+                if (starVal <= val) {
+                    $(this).addClass('bi-star-fill ' + (isHover ? 'hovered' : 'active'));
+                } else {
+                    $(this).addClass('bi-star');
+                }
+            });
+        }
+
+        function hoverStars(val) {
+            paintStars(val, true);
+        }
+
+        function resetStarHover() {
+            paintStars(selectedRating, false);
+        }
+
+        function selectRating(val) {
+            selectedRating = val;
+            $('#reviewRatingInput').val(val);
+            $('#ratingLabelText').text(ratingTexts[val] || `${val} / 5`);
+            paintStars(val, false);
+        }
+
+        function submitReview(e) {
+            e.preventDefault();
+            if (!selectedRating || selectedRating < 1 || selectedRating > 5) {
+                showToast('Lütfen 1 ile 5 arasında bir yıldız puanı seçin.', 'warning');
+                return;
+            }
+
+            const $btn = $('#btnSubmitReview');
+            const originalHtml = $btn.html();
+            $btn.prop('disabled', true).html('<span class="spinner-border spinner-border-sm me-1"></span> Kaydediliyor...');
+
+            $.ajax({
+                url: '/Home/SaveReviewAjax',
+                type: 'POST',
+                data: {
+                    courseId: currentCourseId,
+                    rating: selectedRating,
+                    comment: $('#reviewCommentInput').val()
+                },
+                success: function (res) {
+                    if (res.success) {
+                        showToast(res.message, 'success');
+                        setTimeout(() => window.location.reload(), 700);
+                    } else {
+                        showToast(res.message || 'Değerlendirme kaydedilemedi.', 'error');
+                        $btn.prop('disabled', false).html(originalHtml);
+                    }
+                },
+                error: function () {
+                    showToast('Değerlendirme gönderilirken bir hata oluştu.', 'error');
+                    $btn.prop('disabled', false).html(originalHtml);
+                }
+            });
+        }
+
+        function deleteReview(reviewId) {
+            Swal.fire({
+                title: 'Değerlendirme silinsin mi?',
+                text: 'Bu değerlendirme kalıcı olarak kaldırılacaktır.',
+                icon: 'warning',
+                showCancelButton: true,
+                confirmButtonColor: '#ef4444',
+                cancelButtonColor: '#475569',
+                confirmButtonText: 'Evet, Sil',
+                cancelButtonText: 'Vazgeç',
+                background: '#111827',
+                color: '#f8fafc'
+            }).then((result) => {
+                if (!result.isConfirmed) return;
+
+                $.ajax({
+                    url: '/Home/DeleteReviewAjax',
+                    type: 'POST',
+                    data: { reviewId: reviewId },
+                    success: function (res) {
+                        if (res.success) {
+                            showToast(res.message, 'success');
+                            setTimeout(() => window.location.reload(), 600);
+                        } else {
+                            showToast(res.message || 'Silme işlemi başarısız.', 'error');
+                        }
+                    },
+                    error: function () {
+                        showToast('Değerlendirme silinirken bir hata oluştu.', 'error');
+                    }
+                });
+            });
+        }
+
+        // === Kayıt & Demo Ödeme ===
+        function openPurchaseModal() {
+            const modalEl = document.getElementById('purchaseModal');
+            if (!modalEl) return;
+            const modal = bootstrap.Modal.getOrCreateInstance(modalEl);
+            modal.show();
+        }
+
+        function fillDemoCard() {
+            $('#cardHolderName').val('Yasin Taş');
+            $('#cardNumber').val('4543 6000 1234 5678');
+            $('#expiryDate').val('12/28');
+            $('#cvvCode').val('456');
+        }
+
+        function formatCardNumber(input) {
+            const digits = input.value.replace(/\D/g, '').substring(0, 16);
+            input.value = digits.replace(/(\d{4})(?=\d)/g, '$1 ');
+        }
+
+        function formatExpiryDate(input) {
+            const digits = input.value.replace(/\D/g, '').substring(0, 4);
+            if (digits.length >= 3) {
+                input.value = digits.substring(0, 2) + '/' + digits.substring(2);
+            } else {
+                input.value = digits;
+            }
+        }
+
+        function enrollFreeCourse() {
+            const $btn = $('#btnEnrollFree');
+            $btn.prop('disabled', true);
+
+            $.ajax({
+                url: '/Home/EnrollCourseAjax',
+                type: 'POST',
+                data: { courseId: currentCourseId },
+                success: function (res) {
+                    if (res.success) {
+                        Swal.fire({
+                            icon: 'success',
+                            title: 'Kayıt Başarılı!',
+                            text: res.message,
+                            confirmButtonColor: '#38bdf8',
+                            confirmButtonText: 'Derslere Başla',
+                            background: '#111827',
+                            color: '#f8fafc'
+                        }).then(() => {
+                            window.location.reload();
+                        });
+                    } else {
+                        showToast(res.message || 'Kayıt tamamlanamadı.', 'error');
+                        $btn.prop('disabled', false);
+                    }
+                },
+                error: function () {
+                    showToast('Kayıt sırasında bir hata oluştu.', 'error');
+                    $btn.prop('disabled', false);
+                }
+            });
+        }
+
+        function submitPurchase(e) {
+            e.preventDefault();
+            const $btn = $('#btnConfirmPurchase');
+            const originalHtml = $btn.html();
+            $btn.prop('disabled', true).html('<span class="spinner-border spinner-border-sm me-1"></span> İşleniyor...');
+
+            $.ajax({
+                url: '/Home/EnrollCourseAjax',
+                type: 'POST',
+                data: {
+                    courseId: currentCourseId,
+                    cardHolderName: $('#cardHolderName').val(),
+                    cardNumber: $('#cardNumber').val(),
+                    expiryDate: $('#expiryDate').val(),
+                    cvv: $('#cvvCode').val()
+                },
+                success: function (res) {
+                    if (res.success) {
+                        const modalEl = document.getElementById('purchaseModal');
+                        if (modalEl) {
+                            bootstrap.Modal.getOrCreateInstance(modalEl).hide();
+                        }
+
+                        Swal.fire({
+                            icon: 'success',
+                            title: 'Satın Alma Başarılı!',
+                            text: res.message,
+                            confirmButtonColor: '#38bdf8',
+                            confirmButtonText: 'Dersleri İzle',
+                            background: '#111827',
+                            color: '#f8fafc'
+                        }).then(() => {
+                            window.location.reload();
+                        });
+                    } else {
+                        showToast(res.message || 'Ödeme doğrulanamadı.', 'error');
+                        $btn.prop('disabled', false).html(originalHtml);
+                    }
+                },
+                error: function () {
+                    showToast('Ödeme işlemi sırasında bir hata oluştu.', 'error');
+                    $btn.prop('disabled', false).html(originalHtml);
+                }
+            });
+        }
+
+        // === Video Oynatıcı ===
+        function buildVideoHtml(videoUrl) {
+            const url = (videoUrl || '').trim();
+            if (!url) {
+                return `
+                            <div class="p-5 text-center text-secondary">
+                                <i class="bi bi-file-earmark-text display-5 text-info d-block mb-2"></i>
+                                <div>Bu ders metin tabanlıdır. Aşağıdaki ders notlarını inceleyebilirsiniz.</div>
+                            </div>`;
+            }
+
+            let youtubeId = null;
+            const ytPatterns = [
                 /(?:youtube\.com\/watch\?v=)([a-zA-Z0-9_-]{11})/,
                 /(?:youtu\.be\/)([a-zA-Z0-9_-]{11})/,
                 /(?:youtube\.com\/embed\/)([a-zA-Z0-9_-]{11})/,
                 /(?:youtube\.com\/shorts\/)([a-zA-Z0-9_-]{11})/
             ];
-            for (const p of patterns) {
-                const match = url.match(p);
+
+            for (const pattern of ytPatterns) {
+                const match = url.match(pattern);
                 if (match && match[1]) {
-                    return 'https://www.youtube.com/embed/' + match[1];
+                    youtubeId = match[1];
+                    break;
                 }
             }
-            return null;
+
+            if (youtubeId) {
+                return `
+                            <div class="ratio ratio-16x9">
+                                <iframe src="https://www.youtube.com/embed/${youtubeId}?rel=0"
+                                        title="Ders Videosu"
+                                        allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                                        allowfullscreen></iframe>
+                            </div>`;
+            }
+
+            if (/\.(mp4|webm|ogg)(\?.*)?$/i.test(url)) {
+                const safeUrl = $('<div>').text(url).html();
+                return `
+                            <video controls class="w-100 d-block" style="max-height: 460px; background: #000;">
+                                <source src="${safeUrl}" />
+                                Tarayıcınız video oynatmayı desteklemiyor.
+                            </video>`;
+            }
+
+            const safeExternalUrl = $('<div>').text(url).html();
+            return `
+                        <div class="p-5 text-center">
+                            <i class="bi bi-play-btn display-4 text-info d-block mb-3"></i>
+                            <p class="text-secondary small mb-3">Bu ders videosu harici bir kaynakta barındırılmaktadır.</p>
+                            <a href="${safeExternalUrl}" target="_blank" rel="noopener noreferrer" class="btn btn-info text-dark fw-semibold btn-sm px-4">
+                                <i class="bi bi-box-arrow-up-right me-1"></i> Videoyu Yeni Sekmede Aç
+                            </a>
+                        </div>`;
         }
 
-        function openPublicLessonPreview(lessonId) {
-            $.get('/Home/PreviewLessonAjax', { id: lessonId }, function (res) {
-                if (!res.success) {
-                    alert(res.message || 'Ders yüklenemedi.');
-                    return;
+        function updateNavButtons() {
+            const idx = lessonIds.indexOf(activeLessonId);
+            $('#btnPrevLesson').prop('disabled', idx <= 0);
+            $('#btnNextLesson').prop('disabled', idx === -1 || idx >= lessonIds.length - 1);
+        }
+
+        function openLesson(lessonId) {
+            $.ajax({
+                url: '/Home/PreviewLessonAjax',
+                type: 'GET',
+                data: { id: lessonId },
+                success: function (res) {
+                    if (!res.success) {
+                        if (res.requireLogin) {
+                            Swal.fire({
+                                title: 'Giriş Yapmanız Gerekiyor',
+                                text: res.message || 'Bu dersi izlemek için önce giriş yapmalısınız.',
+                                icon: 'info',
+                                showCancelButton: true,
+                                confirmButtonColor: '#38bdf8',
+                                cancelButtonColor: '#475569',
+                                confirmButtonText: 'Giriş Yap',
+                                cancelButtonText: 'Kapat',
+                                background: '#111827',
+                                color: '#f8fafc'
+                            }).then((result) => {
+                                if (result.isConfirmed) {
+                                    window.location.href = '/Account/Login?returnUrl=' + encodeURIComponent(window.location.pathname);
+                                }
+                            });
+                        } else if (res.requireEnroll) {
+                            Swal.fire({
+                                title: res.isPaid ? 'Bu Ders Kilitli' : 'Kursa Kayıt Olun',
+                                text: res.message,
+                                icon: 'warning',
+                                showCancelButton: true,
+                                confirmButtonColor: '#38bdf8',
+                                cancelButtonColor: '#475569',
+                                confirmButtonText: res.isPaid ? 'Kursu Satın Al' : 'Ücretsiz Kayıt Ol',
+                                cancelButtonText: 'Vazgeç',
+                                background: '#111827',
+                                color: '#f8fafc'
+                            }).then((result) => {
+                                if (result.isConfirmed) {
+                                    if (res.isPaid) {
+                                        openPurchaseModal();
+                                    } else {
+                                        enrollFreeCourse();
+                                    }
+                                }
+                            });
+                        } else {
+                            showToast(res.message || 'Ders açılamadı.', 'warning');
+                        }
+                        return;
+                    }
+
+                    const d = res.data;
+                    activeLessonId = d.id;
+
+                    if (d.isCompleted) {
+                        completedLessonSet.add(d.id);
+                    } else {
+                        completedLessonSet.delete(d.id);
+                    }
+
+                    $('#playerLessonOrder').text(`Ders #${d.orderIndex}`);
+                    $('#playerLessonTitle').text(d.title);
+                    $('#playerLessonDuration').text(`${d.durationMinutes} dk`);
+                    $('#playerVideoContainer').html(buildVideoHtml(d.videoUrl));
+
+                    if (d.content && d.content.trim().length > 0) {
+                        $('#playerLessonContent').text(d.content);
+                        $('#playerContentWrapper').removeClass('d-none');
+                    } else {
+                        $('#playerLessonContent').text('');
+                        $('#playerContentWrapper').addClass('d-none');
+                    }
+
+                    $('#curriculumList .lesson-item').removeClass('active-lesson');
+                    $('#lesson-card-' + d.id).addClass('active-lesson');
+
+                    $('#lessonPlayerCard').removeClass('d-none');
+                    updateNavButtons();
+                    updatePlayerCompleteButton(d.id);
+
+                    document.getElementById('lessonPlayerCard').scrollIntoView({
+                        behavior: 'smooth',
+                        block: 'start'
+                    });
+                },
+                error: function () {
+                    showToast('Ders yüklenirken bir hata oluştu.', 'error');
                 }
-
-                const d = res.data;
-                $('#previewLessonTitle').text(d.title + ' (' + d.durationMinutes + ' dk)');
-
-                const embedUrl = getYoutubeEmbedUrl(d.videoUrl);
-                let hasAnyContent = false;
-
-                if (embedUrl) {
-                    $('#previewVideoFrame').attr('src', embedUrl);
-                    $('#previewVideoWrapper').removeClass('d-none');
-                    $('#previewExternalLink').addClass('d-none');
-                    hasAnyContent = true;
-                } else if (d.videoUrl) {
-                    $('#previewVideoFrame').attr('src', '');
-                    $('#previewVideoWrapper').addClass('d-none');
-                    $('#previewVideoAnchor').attr('href', d.videoUrl);
-                    $('#previewExternalLink').removeClass('d-none');
-                    hasAnyContent = true;
-                } else {
-                    $('#previewVideoFrame').attr('src', '');
-                    $('#previewVideoWrapper').addClass('d-none');
-                    $('#previewExternalLink').addClass('d-none');
-                }
-
-                if (d.content) {
-                    $('#previewContentText').text(d.content);
-                    $('#previewContentBox').removeClass('d-none');
-                    hasAnyContent = true;
-                } else {
-                    $('#previewContentBox').addClass('d-none');
-                }
-
-                $('#previewEmptyNotice').toggleClass('d-none', hasAnyContent);
-
-                const modal = new bootstrap.Modal(document.getElementById('publicLessonModal'));
-                modal.show();
             });
         }
 
-        document.getElementById('publicLessonModal').addEventListener('hidden.bs.modal', function () {
-            $('#previewVideoFrame').attr('src', '');
-        });
+        function navigateLesson(step) {
+            const idx = lessonIds.indexOf(activeLessonId);
+            const targetIdx = idx + step;
+            if (targetIdx >= 0 && targetIdx < lessonIds.length) {
+                openLesson(lessonIds[targetIdx]);
+            }
+        }
+
+        function closeLessonPlayer() {
+            activeLessonId = null;
+            $('#playerVideoContainer').html('');
+            $('#lessonPlayerCard').addClass('d-none');
+            $('#curriculumList .lesson-item').removeClass('active-lesson');
+        }
     </script>
 }
